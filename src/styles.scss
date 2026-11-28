@@ -642,12 +642,26 @@ button:disabled {
     height: 14px;
     border: 3px dashed #f8e6ad;
     border-radius: 50%;
-    background: radial-gradient(ellipse at 35% 25%, #f2be82, #a82f4b 60%, #5b1533);
-    box-shadow: 0 3px 0 #53112d, 0 5px 5px #0009;
+    background: radial-gradient(
+      ellipse at 35% 25%,
+      #f2be82,
+      #a82f4b 60%,
+      #5b1533
+    );
+    box-shadow:
+      0 3px 0 #53112d,
+      0 5px 5px #0009;
   }
   i:nth-child(2n) {
-    background: radial-gradient(ellipse at 35% 25%, #fff0b5, #246b78 60%, #113545);
-    box-shadow: 0 3px 0 #123642, 0 5px 5px #0009;
+    background: radial-gradient(
+      ellipse at 35% 25%,
+      #fff0b5,
+      #246b78 60%,
+      #113545
+    );
+    box-shadow:
+      0 3px 0 #123642,
+      0 5px 5px #0009;
   }
 }
 .seat > .chip-stack {
@@ -709,14 +723,22 @@ button:disabled {
 .seat-cards {
   position: absolute;
   display: flex;
-  top: -35px;
-  right: -8px;
-  transform: rotate(10deg);
-  @media (prefers-reduced-motion: no-preference) {
-    animation: showdown-cards 700ms ease-out both;
-  }
+  top: 8px;
+  left: calc(50% + 25px);
+  transform: rotate(8deg);
   .playing-card + .playing-card {
     margin-left: -13px;
+  }
+}
+.seat-4 .seat-cards,
+.seat-5 .seat-cards {
+  left: auto;
+  right: calc(50% + 25px);
+  transform: rotate(-8deg);
+}
+.seat-cards.showdown {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: showdown-cards 700ms ease-out both;
   }
 }
 .seat-winner-label,
@@ -1193,26 +1215,6 @@ button:disabled {
     width: 100%;
     height: auto;
   }
-}
-.dealer-deal-card {
-  position: absolute;
-  top: 60%;
-  left: 50%;
-  display: grid;
-  place-items: center;
-  width: 23px;
-  aspect-ratio: 0.69;
-  border: 2px solid #f4d387;
-  border-radius: 3px;
-  background: repeating-linear-gradient(
-    45deg,
-    #6f163a 0 3px,
-    #a43c61 3px 5px,
-    #51142f 5px 8px
-  );
-  color: #ffe7a3;
-  box-shadow: 0 5px 12px #000a;
-  animation: dealer-throw 650ms ease-out both;
 }
 .invite-short-label {
   display: none;
@@ -1932,15 +1934,15 @@ button:disabled {
     2px 4px 0 #9898a0,
     0 11px 16px #0009,
     inset 0 0 0 2px #d9d7d1;
-  animation: deal-card 340ms cubic-bezier(0.18, 0.72, 0.25, 1.25) both;
 }
-.playing-card.court::before {
-  content: "";
+.court-art {
   position: absolute;
-  inset: 29% 22%;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  opacity: 0.16;
+  inset: 9% 12%;
+  width: 76%;
+  height: 82%;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #a88851;
+  pointer-events: none;
 }
 .suit-mark {
   display: block;
@@ -1969,6 +1971,15 @@ button:disabled {
     height: 49cqw;
     filter: drop-shadow(1px 2px 0 #0002);
   }
+}
+.playing-card.court .card-corner {
+  padding: 1px 2px;
+  border-radius: 2px;
+  background: #fffdf1e8;
+  text-shadow: none;
+}
+.playing-card.court .card-corner.bottom {
+  background: #fffdf1d9;
 }
 .playing-card.small .card-corner {
   min-width: 18%;
@@ -2278,84 +2289,9 @@ button:disabled {
       sans-serif;
   }
 }
-@keyframes deal-card {
-  from {
-    opacity: 0;
-    transform: translateY(-25px) rotate(-8deg) scale(0.8);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) rotate(-1deg) scale(1);
-  }
-}
-@keyframes dealer-throw {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -50%) rotate(-15deg) scale(0.7);
-  }
-  25% {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-    transform: translate(-50%, 95px) rotate(35deg) scale(0.85);
-  }
-}
-@keyframes hole-deal {
-  from {
-    opacity: 0;
-    transform: translate(15px, -80px) rotate(-20deg) scale(0.55);
-  }
-  to {
-    opacity: 1;
-    transform: rotate(-7deg) translateY(4px);
-  }
-}
-@keyframes hole-deal-last {
-  from {
-    opacity: 0;
-    transform: translate(-15px, -80px) rotate(20deg) scale(0.55);
-  }
-  to {
-    opacity: 1;
-    transform: rotate(7deg) translateY(4px);
-  }
-}
-@keyframes board-deal {
-  from {
-    opacity: 0;
-    transform: translate(-15px, -65px) rotate(-18deg) scale(0.7);
-  }
-  to {
-    opacity: 1;
-    transform: rotate(-1deg);
-  }
-}
-.phone-felt .playing-card:not(.empty):not(.back) {
-  animation: board-deal 500ms cubic-bezier(0.18, 0.72, 0.25, 1.1) both;
-  &:nth-child(2) {
-    animation-delay: 70ms;
-  }
-  &:nth-child(3) {
-    animation-delay: 140ms;
-  }
-  &:nth-child(4) {
-    animation-delay: 120ms;
-  }
-  &:nth-child(5) {
-    animation-delay: 120ms;
-  }
-}
 .phone-felt .playing-card.winning-card {
   @media (prefers-reduced-motion: no-preference) {
     animation: winner-card-reveal 850ms ease-out both;
-  }
-}
-.hole-cards .playing-card.back {
-  animation: hole-deal 500ms cubic-bezier(0.18, 0.72, 0.25, 1.1) both;
-  &:last-child {
-    animation-name: hole-deal-last;
-    animation-delay: 110ms;
   }
 }
 @keyframes win-ribbon {
@@ -2422,6 +2358,36 @@ button:disabled {
 }
 .seat.turn .avatar {
   animation: turn-pulse 1.8s ease-in-out infinite;
+}
+.deal-flight {
+  position: absolute;
+  z-index: 14;
+  width: 33px;
+  pointer-events: none;
+  opacity: 0;
+  .playing-card {
+    width: 33px;
+    animation: none !important;
+    box-shadow: 0 4px 12px #000b;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: fly-from-dealer 650ms cubic-bezier(0.18, 0.75, 0.35, 1) both;
+  }
+}
+@keyframes fly-from-dealer {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-18deg) scale(0.8);
+  }
+  12%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--deal-x) - 50%), calc(var(--deal-y) - 50%))
+      rotate(8deg) scale(1);
+  }
 }
 .chip-flight {
   position: absolute;
@@ -2871,9 +2837,9 @@ button:disabled {
   .my-hand-panel {
     position: absolute;
     z-index: 4;
-    left: 20%;
+    left: 34%;
     bottom: max(3px, env(safe-area-inset-bottom));
-    width: 38%;
+    width: 32%;
     height: auto;
     margin: 0;
     padding: 6px 10px;
@@ -2930,7 +2896,7 @@ button:disabled {
     z-index: 5;
     right: max(8px, env(safe-area-inset-right));
     bottom: max(8px, env(safe-area-inset-bottom));
-    width: 41%;
+    width: 34%;
     margin: 0;
     padding: 8px;
     border: 0;

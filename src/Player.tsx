@@ -11,6 +11,7 @@ import {
   money,
   type ChipFlightView,
 } from "./ui";
+import { DealFlights, useDealFlights } from "./dealing";
 export function Player({
   room,
   seconds,
@@ -57,6 +58,7 @@ export function Player({
     stacks: Record<string, number>;
   } | null>(null);
   const chipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dealFx = useDealFlights(screenRef, game, "phone", room.playerId);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(timer);
@@ -82,7 +84,8 @@ export function Player({
         const x = potRect.left + potRect.width / 2 - screenRect.left;
         const y = potRect.top + potRect.height / 2 - screenRect.top;
         const flights = game.players.flatMap((player) => {
-          const paid = (previous.stacks[player.id] ?? player.stack) - player.stack;
+          const paid =
+            (previous.stacks[player.id] ?? player.stack) - player.stack;
           const source = screen.querySelector(
             player.id === room.playerId
               ? ".my-meta .chip-stack"
@@ -90,14 +93,16 @@ export function Player({
           );
           if (paid <= 0 || !source) return [];
           const sourceRect = source.getBoundingClientRect();
-          return [{
-            key: `${game.hand}-${player.seat}-${game.pot}`,
-            amount: paid,
-            x,
-            y,
-            sx: sourceRect.left + sourceRect.width / 2 - screenRect.left - x,
-            sy: sourceRect.top + sourceRect.height / 2 - screenRect.top - y,
-          }];
+          return [
+            {
+              key: `${game.hand}-${player.seat}-${game.pot}`,
+              amount: paid,
+              x,
+              y,
+              sx: sourceRect.left + sourceRect.width / 2 - screenRect.left - x,
+              sy: sourceRect.top + sourceRect.height / 2 - screenRect.top - y,
+            },
+          ];
         });
         setChipFx(flights);
         if (chipTimer.current) clearTimeout(chipTimer.current);
@@ -123,9 +128,16 @@ export function Player({
   const amount = legal
     ? Math.max(legal.minTotal, Math.min(legal.maxTotal, raise))
     : 0;
-  const opponents =
+  const opponents = (
     game?.players.filter((item) => item.id !== room.playerId) ??
-    room.roster.filter((item) => item.id !== room.playerId);
+    room.roster.filter((item) => item.id !== room.playerId)
+  ).sort((a, b) => {
+    const mySeat =
+      me?.seat ??
+      room.roster.find((item) => item.id === room.playerId)?.seat ??
+      0;
+    return ((a.seat - mySeat + 6) % 6) - ((b.seat - mySeat + 6) % 6);
+  });
   const act = (type: ActionType, total?: number) => {
     onAction(type, total);
   };
@@ -259,15 +271,6 @@ export function Player({
       </details>
       <div className="phone-dealer" aria-label="Velvet Ace dealer">
         <img src="/assets/dealer.png" alt="" />
-        {game && ["preflop", "flop", "turn", "river"].includes(game.phase) && (
-          <span
-            className="dealer-deal-card"
-            key={`${game.hand}-${game.board.length}`}
-            aria-hidden="true"
-          >
-            ♠
-          </span>
-        )}
       </div>
       <div className="phone-table">
         <div className="phone-rail">
@@ -287,7 +290,7 @@ export function Player({
             </div>
           </div>
         </div>
-        <div className="opponents">
+        <div className={`opponents opponents-${opponents.length}`}>
           {opponents.map((player) => (
             <div
               className={`opponent ${game?.turn === player.seat ? "active" : ""}`}
@@ -318,29 +321,39 @@ export function Player({
               <span>
                 ◉ {money("stack" in player ? player.stack : room.startingStack)}
               </span>
-              {game?.phase === "showdown" &&
-              "cards" in player &&
-              player.cards?.length ? (
+              {game &&
+              !["waiting", "gameover"].includes(game.phase) &&
+              !("folded" in player && player.folded) ? (
                 <div
                   className="opponent-cards"
                   aria-label={`${player.name}'s cards`}
                 >
-                  {player.cards.map((card, index) => (
-                    <Card
-                      key={index}
-                      card={card}
-                      small
-                      winning={game.winners.some(
-                        (winner) =>
-                          winner.seat === player.seat &&
-                          winner.highlightCards?.some(
-                            (best) =>
-                              best.rank === card.rank &&
-                              best.suit === card.suit,
+                  {Array.from({ length: 2 }, (_, index) => {
+                    const card =
+                      game.phase === "showdown" && "cards" in player
+                        ? player.cards?.[index]
+                        : undefined;
+                    return (
+                      <Card
+                        key={index}
+                        card={card}
+                        back={!card}
+                        small
+                        winning={Boolean(
+                          card &&
+                          game.winners.some(
+                            (winner) =>
+                              winner.seat === player.seat &&
+                              winner.highlightCards?.some(
+                                (best) =>
+                                  best.rank === card.rank &&
+                                  best.suit === card.suit,
+                              ),
                           ),
-                      )}
-                    />
-                  ))}
+                        )}
+                      />
+                    );
+                  })}
                 </div>
               ) : null}
               {game?.phase === "showdown" &&
@@ -351,6 +364,7 @@ export function Player({
           ))}
         </div>
       </div>
+      <DealFlights flights={dealFx} />
       {chipFx.map((flight) => (
         <ChipFlight key={flight.key} flight={flight} />
       ))}

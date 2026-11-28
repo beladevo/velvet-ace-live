@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { RoomView } from "../shared/types";
-import { Board, Brand, ChipFlight, Seat, money, type ChipFlightView } from "./ui";
+import {
+  Board,
+  Brand,
+  ChipFlight,
+  Seat,
+  money,
+  type ChipFlightView,
+} from "./ui";
+import { DealFlights, useDealFlights } from "./dealing";
 export function Table({
   room,
   seconds,
@@ -28,6 +36,7 @@ export function Table({
   >([]);
   const [allInFx, setAllInFx] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
+  const dealFx = useDealFlights(stageRef, room?.game ?? null, "table");
   const lastPot = useRef<{
     hand: number;
     pot: number;
@@ -65,20 +74,23 @@ export function Table({
         const x = potRect.left + potRect.width / 2 - stageRect.left;
         const y = potRect.top + potRect.height / 2 - stageRect.top;
         const flights = game.players.flatMap((player) => {
-          const paid = (previous.stacks[player.id] ?? player.stack) - player.stack;
+          const paid =
+            (previous.stacks[player.id] ?? player.stack) - player.stack;
           const source = stage.querySelector(
             `.seat-${player.seat} .chip-stack`,
           );
           if (paid <= 0 || !source) return [];
           const sourceRect = source.getBoundingClientRect();
-          return [{
-            key: `${game.hand}-${player.seat}-${game.pot}`,
-            amount: paid,
-            x,
-            y,
-            sx: sourceRect.left + sourceRect.width / 2 - stageRect.left - x,
-            sy: sourceRect.top + sourceRect.height / 2 - stageRect.top - y,
-          }];
+          return [
+            {
+              key: `${game.hand}-${player.seat}-${game.pot}`,
+              amount: paid,
+              x,
+              y,
+              sx: sourceRect.left + sourceRect.width / 2 - stageRect.left - x,
+              sy: sourceRect.top + sourceRect.height / 2 - stageRect.top - y,
+            },
+          ];
         });
         setChipFx(flights);
         if (chipTimer.current) clearTimeout(chipTimer.current);
@@ -187,6 +199,7 @@ export function Table({
         </p>
       )}
       <div className="game-stage" ref={stageRef}>
+        <DealFlights flights={dealFx} />
         {chipFx.map((flight) => (
           <ChipFlight key={flight.key} flight={flight} />
         ))}
