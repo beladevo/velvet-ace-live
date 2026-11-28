@@ -29,7 +29,7 @@ export function Join({
         <p>
           {quick
             ? "Join an open table with players. If none is available, play against 2–3 bots."
-            : "Choose a name. Your hole cards stay private on this screen."}
+            : "Choose a name and join your friends. Poker cards stay private on your screen."}
         </p>
         <form
           onSubmit={(event) => {

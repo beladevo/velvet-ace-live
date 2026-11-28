@@ -4,10 +4,10 @@ import { Brand, Card } from "./ui";
 export function Home({ onError }: { onError: (message: string) => void }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  async function create(display: boolean) {
+  async function create(display: boolean, night = false) {
     setBusy(true);
     try {
-      const response = await fetch("/api/rooms", { method: "POST" });
+      const response = await fetch(night ? "/api/nights" : "/api/rooms", { method: "POST" });
       const data = (await response.json()) as {
         tableUrl?: string;
         error?: string;
@@ -38,7 +38,7 @@ export function Home({ onError }: { onError: (message: string) => void }) {
     <main className="home-screen">
       <header className="home-header">
         <Brand />
-        <span>PRIVATE POKER CLUB</span>
+        <span>PRIVATE GAME NIGHT</span>
       </header>
       <div className="home-content">
         <div className="home-copy">
@@ -49,17 +49,20 @@ export function Home({ onError }: { onError: (message: string) => void }) {
             at the <em>good table.</em>
           </h1>
           <p>
-            Play Texas Hold’em on your phone or PC. Find an open table, invite
-            friends to a private one, or put the table on your TV.
+            Play poker, דמקה, and שש־בש with friends. Share one private room,
+            play on your phones, and show one or two games on the TV.
           </p>
           <button
             className="gold-button"
-            onClick={() => (location.href = "/?quick=1")}
+            onClick={() => create(true, true)}
             disabled={busy}
           >
-            PLAY NOW <span>→</span>
+            START GAME NIGHT <span>→</span>
           </button>
           <div className="home-other-actions">
+            <button onClick={() => (location.href = "/?quick=1")} disabled={busy}>
+              PLAY POKER NOW
+            </button>
             <button onClick={() => create(false)} disabled={busy}>
               CREATE PRIVATE TABLE
             </button>
@@ -82,7 +85,7 @@ export function Home({ onError }: { onError: (message: string) => void }) {
             </div>
           </div>
           <small>
-            2–6 players · Quick play or private room · Fictional chips
+            Private rooms · One or two TV views · Fictional chips
           </small>
         </div>
         <div className="home-preview">

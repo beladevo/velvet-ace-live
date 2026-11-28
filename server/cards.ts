@@ -103,25 +103,38 @@ function scoreFive(cards: Card[]): number[] {
 export interface HandEvaluation {
   score: number[];
   name: string;
+  cards: Card[];
+  madeCards: Card[];
 }
 export function evaluate(cards: Card[]): HandEvaluation {
-  if (cards.length < 5) return { score: [0], name: "Waiting for board" };
+  if (cards.length < 5)
+    return { score: [0], name: "Waiting for board", cards: [], madeCards: [] };
   let best: number[] | null = null;
+  let bestCards: Card[] = [];
   for (let a = 0; a < cards.length - 4; a++)
     for (let b = a + 1; b < cards.length - 3; b++)
       for (let c = b + 1; c < cards.length - 2; c++)
         for (let d = c + 1; d < cards.length - 1; d++)
           for (let e = d + 1; e < cards.length; e++) {
-            const score = scoreFive([
-              cards[a],
-              cards[b],
-              cards[c],
-              cards[d],
-              cards[e],
-            ]);
-            if (!best || compareValues(score, best) > 0) best = score;
+            const five = [cards[a], cards[b], cards[c], cards[d], cards[e]];
+            const score = scoreFive(five);
+            if (!best || compareValues(score, best) > 0) {
+              best = score;
+              bestCards = five;
+            }
           }
-  return { score: best!, name: LABELS[best![0]] };
+  const category = best![0];
+  const madeCards =
+    category === 0
+      ? bestCards.filter((card) => card.value === best![1])
+      : category === 1 || category === 3 || category === 7
+        ? bestCards.filter((card) => card.value === best![1])
+        : category === 2
+          ? bestCards.filter(
+              (card) => card.value === best![1] || card.value === best![2],
+            )
+          : bestCards;
+  return { score: best!, name: LABELS[category], cards: bestCards, madeCards };
 }
 
 export function compareHands(a: HandEvaluation, b: HandEvaluation): number {

@@ -50,12 +50,35 @@ test("flop insight is stable and ignores opponents' dealt cards", () => {
   assert.equal(insight?.hand, "One pair");
   assert.ok(insight!.winOrTiePercent >= 0 && insight!.winOrTiePercent <= 100);
   game.players[1].cards = [c("Q", "♦"), c("Q", "♣")];
-  assert.deepEqual(createFlopInsight(game.snapshot("player-0"), "player-0"), insight);
+  assert.deepEqual(
+    createFlopInsight(game.snapshot("player-0"), "player-0"),
+    insight,
+  );
   assert.equal(createFlopInsight(game.snapshot(), "player-0"), null);
   const activeKey = insightKey(game.snapshot("player-0"), "player-0");
   game.players[0].folded = true;
   assert.notEqual(insightKey(game.snapshot("player-0"), "player-0"), activeKey);
   assert.equal(createFlopInsight(game.snapshot("player-0"), "player-0"), null);
+});
+
+test("a pair is highlighted only with its winner announcement", () => {
+  const game = new PokerGame(seats(2));
+  game.startHand();
+  game.phase = "flop";
+  game.board = [c("2", "♣"), c("K", "♥"), c("9", "♠")];
+  game.players[0].cards = [c("2", "♦"), c("A", "♠")];
+  game.players[1].cards = [c("Q", "♥"), c("J", "♦")];
+  assert.deepEqual(game.snapshot("player-0").winners, []);
+  game.board.push(c("7", "♣"), c("4", "♠"));
+  for (const player of game.players) player.contributed = 20;
+  game.pot = 40;
+  game.showdown();
+  const winner = game.snapshot().winners[0];
+  assert.equal(winner.name, "One pair");
+  assert.deepEqual(
+    winner.highlightCards?.map((card) => `${card.rank}${card.suit}`).sort(),
+    ["2♣", "2♦"].sort(),
+  );
 });
 
 test("uncontested hands stay mucked unless the winner chooses Show", () => {
@@ -69,6 +92,64 @@ test("uncontested hands stay mucked unless the winner chooses Show", () => {
   assert.equal(game.muckUncontested("player-1"), true);
   assert.equal(game.snapshot("player-1").canShow, false);
   assert.equal(game.showUncontested("player-1"), false);
+});
+
+test("showdown reveals live hands and identifies the winning five cards", () => {
+  const game = new PokerGame(seats(3));
+  game.startHand();
+  game.board = [
+    c("K", "♣"),
+    c("5", "♥"),
+    c("6", "♥"),
+    c("5", "♠"),
+    c("Q", "♥"),
+  ];
+  game.players[0].cards = [c("K", "♥"), c("K", "♠")];
+  game.players[1].cards = [c("A", "♣"), c("A", "♠")];
+  game.players[2].cards = [c("2", "♣"), c("3", "♣")];
+  game.players[2].folded = true;
+  for (const player of game.players) player.contributed = 20;
+  game.pot = 60;
+  game.showdown();
+  const view = game.snapshot();
+  assert.equal(view.winners[0].name, "Full house");
+  assert.deepEqual(
+    view.winners[0].bestCards?.map((card) => `${card.rank}${card.suit}`).sort(),
+    ["K♥", "K♠", "K♣", "5♥", "5♠"].sort(),
+  );
+  assert.equal(view.players[0].cards?.length, 2);
+  assert.equal(view.players[1].cards?.length, 2);
+  assert.equal(view.players[2].cards, null);
+});
+
+test("straight and flush evaluations retain their exact five cards", () => {
+  const straight = evaluate([
+    c("A", "♣"),
+    c("2", "♦"),
+    c("3", "♣"),
+    c("4", "♥"),
+    c("5", "♠"),
+    c("K", "♦"),
+    c("Q", "♥"),
+  ]);
+  assert.equal(straight.name, "Straight");
+  assert.deepEqual(
+    straight.cards.map((card) => card.value).sort((a, b) => a - b),
+    [2, 3, 4, 5, 14],
+  );
+  const flush = evaluate([
+    c("A", "♠"),
+    c("J", "♠"),
+    c("8", "♠"),
+    c("4", "♠"),
+    c("2", "♠"),
+    c("K", "♥"),
+    c("Q", "♦"),
+  ]);
+  assert.equal(flush.name, "Flush");
+  assert.ok(flush.cards.every((card) => card.suit === "♠"));
+  assert.equal(flush.madeCards.length, 5);
+  assert.equal(straight.madeCards.length, 5);
 });
 
 test("random legal games conserve all chips", () => {

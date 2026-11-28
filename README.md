@@ -1,6 +1,6 @@
 # Velvet Ace Live
 
-A real time Texas Hold’em game for 2–6 players on phones or PCs, with an optional shared TV display. Create a private table for friends or use Play now to join an open quick-play table with space. Each player sees private hole cards and betting controls on their own device. All chips are fictional.
+A real time private game night for friends on phones or PCs, with an optional shared TV display. A game-night room can run Texas Hold’em, checkers (דמקה), and backgammon (שש־בש) at the same time. The host can display one or two public games on the TV while players move on their own devices. Poker remains available as a standalone private table or quick-play table. All chips are fictional.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ npm ci
 npm start
 ```
 
-Open the address printed by the server on a phone, PC, or TV. Create a private table, use Play now for quick play, or display a table on the TV. Friends can join by invite link, code, or the TV's QR code. If the detected LAN address is wrong, set `PUBLIC_BASE_URL` to the address the devices can reach. `PORT` defaults to `4173`.
+Open the address printed by the server on a phone, PC, or TV. Choose **Start game night** to create a shared lobby and TV display, or create a standalone poker table. Friends can join by invite link, code, or the TV's QR code. Each guest joins a poker table or a two-player board game from the lobby. On the TV, select up to two games to display. If the detected LAN address is wrong, set `PUBLIC_BASE_URL` to the address the devices can reach. `PORT` defaults to `4173`.
 
 For active development, use `npm run dev`. To verify changes, run `npm run build`, `npm test` and `npm run test:e2e`.
 
@@ -43,6 +43,7 @@ The `VIP_FLOP_INSIGHT_ENABLED` boolean in `server/flags.ts` controls the private
 - `shared/types.ts` — public game and room snapshots.
 - `server/game.ts` and `server/cards.ts` — authoritative Hold’em rules, crypto shuffled deck and integer chip accounting.
 - `server/rooms.ts` — private rooms, seats, reconnect tokens and turn deadlines.
+- `server/board-games.ts` — authoritative checkers and backgammon rules, including forced captures, server-rolled dice and legal move validation.
 - `server/index.ts` — HTTP, QR generation and Socket.IO transport.
 - `public/assets/` — original generated casino, dealer and avatar artwork.
 

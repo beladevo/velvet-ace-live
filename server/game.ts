@@ -425,6 +425,8 @@ export class PokerGame {
       seat,
       amount,
       name: hands.get(seat)!.name,
+      bestCards: hands.get(seat)!.cards,
+      highlightCards: hands.get(seat)!.madeCards,
     }));
     for (const win of this.winners) this.players[win.seat].stack += win.amount;
     this.log(

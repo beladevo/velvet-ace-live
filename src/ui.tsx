@@ -6,6 +6,62 @@ import type {
   Suit,
 } from "../shared/types";
 
+export interface ChipFlightView {
+  key: string;
+  amount: number;
+  x: number;
+  y: number;
+  sx: number;
+  sy: number;
+}
+
+export function ChipStack({
+  stack,
+  startingStack,
+}: {
+  stack: number;
+  startingStack: number;
+}) {
+  const count =
+    stack <= 0
+      ? 0
+      : Math.max(
+          1,
+          Math.min(7, Math.round(3 + 2 * Math.log2(stack / startingStack))),
+        );
+  return (
+    <span className="chip-stack" aria-hidden="true">
+      {Array.from({ length: count }, (_, index) => (
+        <i key={index} style={{ bottom: index * 4 }} />
+      ))}
+    </span>
+  );
+}
+
+export function ChipFlight({ flight }: { flight: ChipFlightView }) {
+  return (
+    <div
+      className="chip-flight"
+      style={
+        {
+          left: flight.x,
+          top: flight.y,
+          "--sx": `${flight.sx}px`,
+          "--sy": `${flight.sy}px`,
+        } as React.CSSProperties
+      }
+      aria-hidden="true"
+    >
+      <span className="flight-chips">
+        <i />
+        <i />
+        <i />
+      </span>
+      <span>+{money(flight.amount)}</span>
+    </div>
+  );
+}
+
 export const money = (amount = 0) =>
   new Intl.NumberFormat("en-US").format(amount);
 
@@ -38,16 +94,18 @@ export function Card({
   card,
   back = false,
   small = false,
+  winning = false,
 }: {
   card?: PlayingCard;
   back?: boolean;
   small?: boolean;
+  winning?: boolean;
 }) {
   const red = card?.suit === "♥" || card?.suit === "♦";
   const court = card && ["J", "Q", "K"].includes(card.rank);
   return (
     <div
-      className={`playing-card ${small ? "small" : ""} ${red ? "red" : ""} ${court ? "court" : ""} ${back ? "back" : ""} ${!card && !back ? "empty" : ""}`}
+      className={`playing-card ${small ? "small" : ""} ${red ? "red" : ""} ${court ? "court" : ""} ${back ? "back" : ""} ${!card && !back ? "empty" : ""} ${winning ? "winning-card" : ""}`}
       aria-label={
         card
           ? `${card.rank} of ${card.suit}`
@@ -137,7 +195,6 @@ export function Seat({
   avatar,
   bot = false,
   bubble,
-  revealCards = false,
   startingStack = 1500,
 }: {
   player?: SeatPlayer;
@@ -146,7 +203,6 @@ export function Seat({
   avatar?: number;
   bot?: boolean;
   bubble?: string;
-  revealCards?: boolean;
   startingStack?: number;
 }) {
   const inGame = player && "stack" in player ? player : undefined;
@@ -177,9 +233,16 @@ export function Seat({
             </span>
           )}
           <div className="seat-info">
-            <strong>{player.name}{bot ? " · BOT" : ""}</strong>
+            <strong>
+              {player.name}
+              {bot ? " · BOT" : ""}
+            </strong>
             <span>◉ {money(inGame?.stack ?? startingStack)}</span>
           </div>
+          <ChipStack
+            stack={inGame?.stack ?? startingStack}
+            startingStack={startingStack}
+          />
           {inGame?.bet ? (
             <span className="seat-bet">
               <i />
@@ -191,15 +254,31 @@ export function Seat({
               {inGame.mucked ? "MUCKED" : inGame.lastAction}
             </span>
           ) : null}
-          {revealCards &&
-          inGame?.cards?.length &&
-          game?.phase === "showdown" ? (
+          {inGame?.cards?.length && game?.phase === "showdown" ? (
             <div className="seat-cards">
               {inGame.cards.map((card, index) => (
-                <Card key={index} card={card} small />
+                <Card
+                  key={index}
+                  card={card}
+                  small
+                  winning={Boolean(
+                    winner &&
+                    game.winners.some(
+                      (item) =>
+                        item.seat === seat &&
+                        item.highlightCards?.some(
+                          (best) =>
+                            best.rank === card.rank && best.suit === card.suit,
+                        ),
+                    ),
+                  )}
+                />
               ))}
             </div>
           ) : null}
+          {winner && game?.phase === "showdown" && (
+            <span className="seat-winner-label">WINNER</span>
+          )}
         </>
       ) : (
         <>
@@ -218,10 +297,25 @@ export function Board({
   game: GameView | null;
   compact?: boolean;
 }) {
+  const highlighted =
+    game?.phase === "showdown"
+      ? game.winners.flatMap((winner) => winner.highlightCards ?? [])
+      : [];
   return (
     <div className={`board ${compact ? "compact" : ""}`}>
       {Array.from({ length: 5 }, (_, index) => (
-        <Card key={index} card={game?.board[index]} small={compact} />
+        <Card
+          key={index}
+          card={game?.board[index]}
+          small={compact}
+          winning={Boolean(
+            highlighted.some(
+              (card) =>
+                card.rank === game?.board[index]?.rank &&
+                card.suit === game?.board[index]?.suit,
+            ),
+          )}
+        />
       ))}
     </div>
   );

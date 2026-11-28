@@ -55,6 +55,38 @@ try {
       return false;
     }
   }, "server");
+  const nightResponse = await fetch(`${base}/api/nights`, { method: "POST" });
+  assert.equal(nightResponse.status, 201);
+  const night = await nightResponse.json();
+  const nightQr = await fetch(`${base}/api/rooms/${night.code}/qr.svg`);
+  assert.equal(nightQr.status, 200);
+  assert.ok((await nightQr.text()).includes("<svg"));
+  const nightHost = await connect("night-host");
+  const nightKey = new URL(night.tableUrl).searchParams.get("key");
+  assert.deepEqual(await nightHost.emitWithAck("host:watch", { code: night.code, key: nightKey }), { ok: true });
+  const nightAlice = await connect("night-alice");
+  const nightBob = await connect("night-bob");
+  const nightA = await nightAlice.emitWithAck("player:join", { code: night.code, name: "Alice" });
+  const nightB = await nightBob.emitWithAck("player:join", { code: night.code, name: "Bob" });
+  assert.equal(nightA.ok, true);
+  assert.equal(nightB.ok, true);
+  const boardCreated = await nightAlice.emitWithAck("night:board:create", { kind: "checkers" });
+  assert.equal(boardCreated.ok, true);
+  assert.deepEqual(await nightBob.emitWithAck("night:board:join", { id: boardCreated.id }), { ok: true });
+  assert.deepEqual(await nightHost.emitWithAck("night:display", { ids: ["poker", boardCreated.id] }), { ok: true });
+  assert.deepEqual(await nightAlice.emitWithAck("night:board:action", { id: boardCreated.id, action: "move", from: 42, to: 33 }), { ok: true });
+  assert.ok((await nightAlice.emitWithAck("night:board:action", { id: boardCreated.id, action: "move", from: 33, to: 26 })).error);
+  assert.deepEqual(await nightAlice.emitWithAck("night:board:leave", { id: boardCreated.id }), { ok: true });
+  assert.deepEqual(await nightAlice.emitWithAck("night:poker:join", {}), { ok: true });
+  assert.deepEqual(await nightBob.emitWithAck("night:poker:join", {}), { ok: true });
+  await waitFor(() => state.get("night-host")?.game?.phase === "preflop", "game-night poker deal");
+  await waitFor(() => state.get("night-alice")?.game?.phase === "preflop", "game-night private cards");
+  assert.ok(state.get("night-host").game.players.every((player) => player.cards === null));
+  assert.ok(state.get("night-alice").game.players.find((player) => player.id === state.get("night-alice").playerId).cards);
+  nightAlice.disconnect();
+  const nightReconnect = await connect("night-reconnect");
+  assert.equal((await nightReconnect.emitWithAck("player:join", { code: night.code, name: "Alice", token: nightA.token })).ok, true);
+  await waitFor(() => state.get("night-reconnect")?.playerId === state.get("night-alice")?.playerId, "game-night reconnect");
   const quickOne = await connect("quick-one");
   const firstQuick = await quickOne.emitWithAck("player:quick-join", {
     name: "Quick One",

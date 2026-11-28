@@ -69,13 +69,13 @@ const server = http.createServer(async (request, response) => {
     response.end(JSON.stringify(value));
   };
   if (url.pathname === "/api/health") return sendJson(200, { ok: true });
-  if (url.pathname === "/api/rooms" && request.method === "POST") {
+  if ((url.pathname === "/api/rooms" || url.pathname === "/api/nights") && request.method === "POST") {
     const ip = clientIp(request.headers, request.socket.remoteAddress);
     if (!allowed(`create:${ip}`, 10, 60 * 60_000))
       return sendJson(429, { error: "Too many tables created. Try later." });
     if (rooms.count() >= 200)
       return sendJson(503, { error: "Table capacity reached." });
-    const room = rooms.create();
+    const room = rooms.create(false, url.pathname === "/api/nights");
     return sendJson(201, {
       code: room.id,
       tableUrl: rooms.tableUrl(room),
@@ -160,6 +160,13 @@ io.on("connection", (socket) => {
   socket.on("player:action", ({ type, total } = {}, ack = () => {}) =>
     ack(rooms.act(socket, type, total)),
   );
+  socket.on("night:poker:join", (_payload = {}, ack = () => {}) => ack(rooms.joinPoker(socket)));
+  socket.on("night:poker:leave", (_payload = {}, ack = () => {}) => ack(rooms.leavePoker(socket)));
+  socket.on("night:board:create", ({ kind } = {}, ack = () => {}) => ack(rooms.createBoard(socket, kind)));
+  socket.on("night:board:join", ({ id } = {}, ack = () => {}) => ack(rooms.joinBoard(socket, id)));
+  socket.on("night:board:leave", ({ id } = {}, ack = () => {}) => ack(rooms.leaveBoard(socket, id)));
+  socket.on("night:board:action", ({ id, action, from, to, die } = {}, ack = () => {}) => ack(rooms.boardAction(socket, id, action, from, to, die)));
+  socket.on("night:display", ({ ids } = {}, ack = () => {}) => ack(rooms.setDisplay(socket, ids)));
   socket.on("host:deal", ({ fresh } = {}, ack = () => {}) =>
     ack(rooms.start(socket, !!fresh)),
   );

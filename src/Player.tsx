@@ -1,6 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ActionType, RoomView, SocialKind } from "../shared/types";
-import { Avatar, AvatarPicker, Board, Brand, Card, money } from "./ui";
+import {
+  Avatar,
+  AvatarPicker,
+  Board,
+  Brand,
+  Card,
+  ChipFlight,
+  ChipStack,
+  money,
+  type ChipFlightView,
+} from "./ui";
 export function Player({
   room,
   seconds,
@@ -12,6 +22,7 @@ export function Player({
   onMuck,
   sound,
   toggleSound,
+  onLeave,
 }: {
   room: RoomView;
   seconds: number;
@@ -23,6 +34,7 @@ export function Player({
   onMuck: () => void;
   sound: boolean;
   toggleSound: () => void;
+  onLeave?: () => void;
 }) {
   const game = room.game;
   const me = game?.players.find((item) => item.id === room.playerId);
@@ -30,13 +42,21 @@ export function Player({
   const [raise, setRaise] = useState(0);
   const [peeking, setPeeking] = useState(false);
   const [alwaysShow, setAlwaysShow] = useState(
-    localStorage.getItem("va-show-cards") === "on",
+    localStorage.getItem("va-show-cards") !== "off",
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [socialOpen, setSocialOpen] = useState(false);
   const [raiseOpen, setRaiseOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [now, setNow] = useState(Date.now());
+  const [chipFx, setChipFx] = useState<ChipFlightView[]>([]);
+  const screenRef = useRef<HTMLElement>(null);
+  const lastChipState = useRef<{
+    hand: number;
+    pot: number;
+    stacks: Record<string, number>;
+  } | null>(null);
+  const chipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(timer);
@@ -45,6 +65,61 @@ export function Player({
     if (legal) setRaise(legal.minTotal);
     setRaiseOpen(false);
   }, [game?.hand, game?.phase, game?.turn, legal?.minTotal]);
+  useEffect(() => {
+    const previous = lastChipState.current;
+    if (
+      game &&
+      previous &&
+      (game.hand === previous.hand
+        ? game.pot > previous.pot
+        : game.hand > previous.hand && game.pot > 0)
+    ) {
+      const screen = screenRef.current;
+      const pot = screen?.querySelector(".phone-pot");
+      if (screen && pot) {
+        const screenRect = screen.getBoundingClientRect();
+        const potRect = pot.getBoundingClientRect();
+        const x = potRect.left + potRect.width / 2 - screenRect.left;
+        const y = potRect.top + potRect.height / 2 - screenRect.top;
+        const flights = game.players.flatMap((player) => {
+          const paid = (previous.stacks[player.id] ?? player.stack) - player.stack;
+          const source = screen.querySelector(
+            player.id === room.playerId
+              ? ".my-meta .chip-stack"
+              : `.opponent[data-seat="${player.seat}"] .chip-stack`,
+          );
+          if (paid <= 0 || !source) return [];
+          const sourceRect = source.getBoundingClientRect();
+          return [{
+            key: `${game.hand}-${player.seat}-${game.pot}`,
+            amount: paid,
+            x,
+            y,
+            sx: sourceRect.left + sourceRect.width / 2 - screenRect.left - x,
+            sy: sourceRect.top + sourceRect.height / 2 - screenRect.top - y,
+          }];
+        });
+        setChipFx(flights);
+        if (chipTimer.current) clearTimeout(chipTimer.current);
+        chipTimer.current = setTimeout(() => setChipFx([]), 1050);
+      }
+    }
+    lastChipState.current = game
+      ? {
+          hand: game.hand,
+          pot: game.pot,
+          stacks: Object.fromEntries(
+            game.players.map((player) => [player.id, player.stack]),
+          ),
+        }
+      : null;
+  }, [game?.hand, game?.pot, game?.phase, game?.turn, room.playerId]);
+  useEffect(
+    () => () => {
+      if (chipTimer.current) clearTimeout(chipTimer.current);
+    },
+    [],
+  );
   const amount = legal
     ? Math.max(legal.minTotal, Math.min(legal.maxTotal, raise))
     : 0;
@@ -56,17 +131,33 @@ export function Player({
   };
   const myAvatar =
     room.roster.find((item) => item.id === room.playerId)?.avatar ?? 0;
-  const visibleCards = alwaysShow || peeking;
+  const visibleCards = alwaysShow || peeking || game?.phase === "showdown";
+  const myHighlightedCards =
+    game?.phase === "showdown"
+      ? (game.winners.find((winner) => winner.seat === me?.seat)
+          ?.highlightCards ?? [])
+      : [];
   const reactions = ["😂", "🔥", "👏", "😮", "🍀", "❤️"];
   const displayUrl = localStorage.getItem(`va-table-url-${room.code}`);
   return (
-    <main className={`player-screen ${raiseOpen ? "betting-open" : ""}`}>
+    <main
+      className={`player-screen ${raiseOpen ? "betting-open" : ""}`}
+      ref={screenRef}
+    >
       <header className="player-hud">
         <Brand />
         <div>
           <span>
             TABLE <b>{room.code}</b>
           </span>
+          {onLeave && (
+            <button
+              onClick={onLeave}
+              aria-label="Leave poker table and return to game night"
+            >
+              ← Games
+            </button>
+          )}
           <button
             onClick={toggleSound}
             aria-label={sound ? "Mute sound" : "Enable sound"}
@@ -196,7 +287,73 @@ export function Player({
             </div>
           </div>
         </div>
+        <div className="opponents">
+          {opponents.map((player) => (
+            <div
+              className={`opponent ${game?.turn === player.seat ? "active" : ""}`}
+              key={player.id}
+              data-seat={player.seat}
+            >
+              <span className="opponent-seat-label">
+                SEAT {player.seat + 1}
+                {game?.dealer === player.seat ? " · D" : ""}
+              </span>
+              <Avatar
+                avatar={
+                  room.roster.find((item) => item.id === player.id)?.avatar ??
+                  player.seat
+                }
+                name={player.name}
+              />
+              <ChipStack
+                stack={"stack" in player ? player.stack : room.startingStack}
+                startingStack={room.startingStack}
+              />
+              <strong>
+                {player.name}
+                {room.roster.some((item) => item.id === player.id && item.bot)
+                  ? " · BOT"
+                  : ""}
+              </strong>
+              <span>
+                ◉ {money("stack" in player ? player.stack : room.startingStack)}
+              </span>
+              {game?.phase === "showdown" &&
+              "cards" in player &&
+              player.cards?.length ? (
+                <div
+                  className="opponent-cards"
+                  aria-label={`${player.name}'s cards`}
+                >
+                  {player.cards.map((card, index) => (
+                    <Card
+                      key={index}
+                      card={card}
+                      small
+                      winning={game.winners.some(
+                        (winner) =>
+                          winner.seat === player.seat &&
+                          winner.highlightCards?.some(
+                            (best) =>
+                              best.rank === card.rank &&
+                              best.suit === card.suit,
+                          ),
+                      )}
+                    />
+                  ))}
+                </div>
+              ) : null}
+              {game?.phase === "showdown" &&
+                game.winners.some((winner) => winner.seat === player.seat) && (
+                  <span className="opponent-winner">WINNER</span>
+                )}
+            </div>
+          ))}
+        </div>
       </div>
+      {chipFx.map((flight) => (
+        <ChipFlight key={flight.key} flight={flight} />
+      ))}
       {game?.phase === "showdown" && game.winners.length > 0 && (
         <div className="phone-win" key={`result-${game.hand}`}>
           <strong>
@@ -213,34 +370,13 @@ export function Player({
           </span>
         </div>
       )}
-      <div className="opponents">
-        {opponents.map((player) => (
-          <div
-            className={`opponent ${game?.turn === player.seat ? "active" : ""}`}
-            key={player.id}
-          >
-            <Avatar
-              avatar={
-                room.roster.find((item) => item.id === player.id)?.avatar ??
-                player.seat
-              }
-              name={player.name}
-            />
-            <strong>
-              {player.name}
-              {room.roster.some((item) => item.id === player.id && item.bot)
-                ? " · BOT"
-                : ""}
-            </strong>
-            <span>
-              ◉ {money("stack" in player ? player.stack : room.startingStack)}
-            </span>
-          </div>
-        ))}
-      </div>
       <section className="my-hand-panel">
         <div className="my-meta">
           <Avatar avatar={myAvatar} name={me?.name ?? "You"} />
+          <ChipStack
+            stack={me?.stack ?? room.startingStack}
+            startingStack={room.startingStack}
+          />
           <div>
             <span>YOUR SEAT</span>
             <strong>
@@ -256,7 +392,9 @@ export function Player({
         <button
           className={`hole-cards ${visibleCards ? "revealed" : "concealed"}`}
           type="button"
-          aria-label="Hold to reveal your hole cards"
+          aria-label={
+            visibleCards ? "Your hole cards" : "Hold to reveal your hole cards"
+          }
           onPointerDown={(event) => {
             event.currentTarget.setPointerCapture(event.pointerId);
             setPeeking(true);
@@ -279,6 +417,13 @@ export function Player({
               <Card
                 card={visibleCards ? card : undefined}
                 back={!visibleCards}
+                winning={
+                  visibleCards &&
+                  myHighlightedCards.some(
+                    (made) =>
+                      made.rank === card.rank && made.suit === card.suit,
+                  )
+                }
                 key={`${game?.hand ?? 0}-${index}`}
               />
             ))

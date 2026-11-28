@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { RoomView } from "../shared/types";
-import { Board, Brand, Seat, money } from "./ui";
+import { Board, Brand, ChipFlight, Seat, money, type ChipFlightView } from "./ui";
 export function Table({
   room,
   seconds,
@@ -15,11 +15,7 @@ export function Table({
   toggleSound: () => void;
 }) {
   const [now, setNow] = useState(Date.now());
-  const [chipFx, setChipFx] = useState<{
-    key: number;
-    seat: number;
-    amount: number;
-  } | null>(null);
+  const [chipFx, setChipFx] = useState<ChipFlightView[]>([]);
   const [payoutFx, setPayoutFx] = useState<
     {
       seat: number;
@@ -31,13 +27,12 @@ export function Table({
     }[]
   >([]);
   const [allInFx, setAllInFx] = useState(false);
-  const [showdownCardsVisible, setShowdownCardsVisible] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const lastPot = useRef<{
     hand: number;
     pot: number;
-    turn: number;
     phase: string;
+    stacks: Record<string, number>;
   } | null>(null);
   const chipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const payoutTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -58,16 +53,37 @@ export function Table({
     if (
       game &&
       previous &&
-      game.hand === previous.hand &&
-      game.pot > previous.pot
+      (game.hand === previous.hand
+        ? game.pot > previous.pot
+        : game.hand > previous.hand && game.pot > 0)
     ) {
-      setChipFx({
-        key: Date.now(),
-        seat: previous.turn,
-        amount: game.pot - previous.pot,
-      });
-      if (chipTimer.current) clearTimeout(chipTimer.current);
-      chipTimer.current = setTimeout(() => setChipFx(null), 1050);
+      const stage = stageRef.current;
+      const pot = stage?.querySelector(".pot");
+      if (stage && pot) {
+        const stageRect = stage.getBoundingClientRect();
+        const potRect = pot.getBoundingClientRect();
+        const x = potRect.left + potRect.width / 2 - stageRect.left;
+        const y = potRect.top + potRect.height / 2 - stageRect.top;
+        const flights = game.players.flatMap((player) => {
+          const paid = (previous.stacks[player.id] ?? player.stack) - player.stack;
+          const source = stage.querySelector(
+            `.seat-${player.seat} .chip-stack`,
+          );
+          if (paid <= 0 || !source) return [];
+          const sourceRect = source.getBoundingClientRect();
+          return [{
+            key: `${game.hand}-${player.seat}-${game.pot}`,
+            amount: paid,
+            x,
+            y,
+            sx: sourceRect.left + sourceRect.width / 2 - stageRect.left - x,
+            sy: sourceRect.top + sourceRect.height / 2 - stageRect.top - y,
+          }];
+        });
+        setChipFx(flights);
+        if (chipTimer.current) clearTimeout(chipTimer.current);
+        chipTimer.current = setTimeout(() => setChipFx([]), 1050);
+      }
     }
     if (
       game?.phase === "showdown" &&
@@ -104,7 +120,14 @@ export function Table({
       }
     }
     lastPot.current = game
-      ? { hand: game.hand, pot: game.pot, turn: game.turn, phase: game.phase }
+      ? {
+          hand: game.hand,
+          pot: game.pot,
+          phase: game.phase,
+          stacks: Object.fromEntries(
+            game.players.map((player) => [player.id, player.stack]),
+          ),
+        }
       : null;
   }, [room?.game?.hand, room?.game?.pot, room?.game?.turn, room?.game?.phase]);
   useEffect(() => {
@@ -114,19 +137,6 @@ export function Table({
     const timer = setTimeout(() => setAllInFx(false), 2600);
     return () => clearTimeout(timer);
   }, [room?.game?.history[0]?.message]);
-  const revealKey =
-    room?.game?.phase === "showdown"
-      ? `${room.game.hand}:${room.game.players.map((player) => player.cards?.map((card) => `${card.rank}${card.suit}`).join("") ?? "").join("|")}`
-      : null;
-  useEffect(() => {
-    if (!revealKey) {
-      setShowdownCardsVisible(false);
-      return;
-    }
-    setShowdownCardsVisible(true);
-    const timer = setTimeout(() => setShowdownCardsVisible(false), 2600);
-    return () => clearTimeout(timer);
-  }, [revealKey]);
   if (!room)
     return (
       <main className="loading-screen">
@@ -177,16 +187,9 @@ export function Table({
         </p>
       )}
       <div className="game-stage" ref={stageRef}>
-        {chipFx && (
-          <div
-            key={chipFx.key}
-            className={`chip-flight from-${Math.max(0, chipFx.seat)}`}
-            aria-hidden="true"
-          >
-            <i>◉</i>
-            <span>+{money(chipFx.amount)}</span>
-          </div>
-        )}
+        {chipFx.map((flight) => (
+          <ChipFlight key={flight.key} flight={flight} />
+        ))}
         {payoutFx.map(({ seat, amount, x, y, dx, dy }) => (
           <div
             key={`${game?.hand}-${seat}`}
@@ -231,7 +234,7 @@ export function Table({
               <div className="table-felt">
                 <div className="felt-outline" />
                 <span className="felt-logo">♠ VELVET ACE</span>
-                <div className={`pot ${chipFx ? "pot-pulse" : ""}`}>
+                <div className={`pot ${chipFx.length ? "pot-pulse" : ""}`}>
                   <span>◉ &nbsp; TOTAL POT</span>
                   <strong>{money(game?.pot ?? 0)}</strong>
                 </div>
@@ -264,12 +267,13 @@ export function Table({
               seat={index}
               game={game}
               startingStack={room.startingStack}
-              revealCards={showdownCardsVisible}
               avatar={
                 room.roster.find((item) => item.id === player?.id)?.avatar ??
                 index
               }
-              bot={room.roster.some((item) => item.id === player?.id && item.bot)}
+              bot={room.roster.some(
+                (item) => item.id === player?.id && item.bot,
+              )}
               bubble={
                 room.social
                   .filter(

@@ -154,6 +154,27 @@ button:disabled {
     place-items: center;
   }
 }
+.playing-card.winning-card {
+  z-index: 2;
+  border-color: #ffe59a;
+  box-shadow:
+    0 0 0 2px #e8a54c,
+    0 0 16px 5px #ffcd64,
+    0 8px 14px #0009;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: winner-card-reveal 850ms ease-out both;
+  }
+}
+@keyframes winner-card-reveal {
+  from {
+    filter: brightness(1.8);
+    scale: 1.12;
+  }
+  to {
+    filter: brightness(1);
+    scale: 1;
+  }
+}
 .card-corner {
   position: absolute;
   left: 7%;
@@ -607,6 +628,34 @@ button:disabled {
       sans-serif;
   }
 }
+.chip-stack {
+  position: relative;
+  display: block;
+  width: 36px;
+  height: 40px;
+  flex: none;
+  pointer-events: none;
+  i {
+    position: absolute;
+    left: 2px;
+    width: 30px;
+    height: 14px;
+    border: 3px dashed #f8e6ad;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 35% 25%, #f2be82, #a82f4b 60%, #5b1533);
+    box-shadow: 0 3px 0 #53112d, 0 5px 5px #0009;
+  }
+  i:nth-child(2n) {
+    background: radial-gradient(ellipse at 35% 25%, #fff0b5, #246b78 60%, #113545);
+    box-shadow: 0 3px 0 #123642, 0 5px 5px #0009;
+  }
+}
+.seat > .chip-stack {
+  position: absolute;
+  z-index: 3;
+  top: 38px;
+  left: calc(50% + 28px);
+}
 .seat-bet {
   position: absolute;
   top: 105%;
@@ -663,24 +712,40 @@ button:disabled {
   top: -35px;
   right: -8px;
   transform: rotate(10deg);
-  animation: showdown-cards 2.6s ease-in-out both;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: showdown-cards 700ms ease-out both;
+  }
   .playing-card + .playing-card {
     margin-left: -13px;
   }
+}
+.seat-winner-label,
+.opponent-winner {
+  padding: 2px 8px;
+  border: 1px solid #ffe29a;
+  border-radius: 12px;
+  background: #873256;
+  color: #fff2bd;
+  box-shadow: 0 0 13px #f8bf64;
+  font:
+    700 12px Oswald,
+    sans-serif;
+  letter-spacing: 0.08em;
+}
+.seat-winner-label {
+  position: absolute;
+  right: -10px;
+  bottom: -12px;
+  z-index: 3;
 }
 @keyframes showdown-cards {
   0% {
     opacity: 0;
     transform: translateY(24px) rotate(-12deg) scale(0.72);
   }
-  18%,
-  72% {
+  100% {
     opacity: 1;
     transform: translateY(0) rotate(10deg) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-22px) rotate(17deg) scale(0.85);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1068,6 +1133,7 @@ button:disabled {
   color: $gold;
 }
 .player-screen {
+  position: relative;
   min-height: 100dvh;
   padding-bottom: max(20px, env(safe-area-inset-bottom));
   background:
@@ -1372,34 +1438,116 @@ button:disabled {
   box-shadow: 0 0 14px #f3bd6466;
 }
 .opponents {
+  position: absolute;
+  z-index: 5;
+  top: 55%;
+  left: -3%;
+  right: -3%;
   display: flex;
-  justify-content: center;
-  gap: clamp(7px, 2vw, 22px);
-  overflow-x: auto;
-  padding: 10px 15px 16px;
+  justify-content: space-between;
+  gap: 3px;
+  pointer-events: none;
 }
 .opponent {
-  min-width: 57px;
+  position: relative;
+  width: 16%;
+  min-width: 0;
   display: grid;
   justify-items: center;
   gap: 3px;
+  padding: 3px;
+  border: 1px solid #ae854d;
+  border-radius: 12px;
+  background: #171227ed;
+  box-shadow: 0 4px 12px #0009;
+  text-shadow: 0 1px 2px #000;
   .avatar {
     width: clamp(41px, 10vw, 60px);
   }
-  strong,
-  span {
+  > strong,
+  > span {
     font:
       500 12px Oswald,
       sans-serif;
     white-space: nowrap;
   }
-  span {
+  > span {
     color: $gold;
   }
   &.active .avatar {
     border-color: #ffdc86;
     box-shadow: 0 0 13px #ffd979;
   }
+}
+.opponent > .chip-stack {
+  position: absolute;
+  z-index: 3;
+  top: 20px;
+  right: -14px;
+  transform: scale(0.7);
+  transform-origin: top right;
+}
+.opponent:last-child > .chip-stack {
+  right: auto;
+  left: -14px;
+  transform-origin: top left;
+}
+.opponent .opponent-seat-label {
+  position: absolute;
+  top: -17px;
+  left: 50%;
+  width: max-content;
+  max-width: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #41263b;
+  color: #ffdc8b;
+  font-size: 10px;
+  transform: translateX(-50%);
+}
+.opponent-cards {
+  position: absolute;
+  z-index: 7;
+  top: 20px;
+  left: calc(100% - 4px);
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  transform: rotate(-7deg);
+  .playing-card {
+    width: clamp(31px, 8vw, 44px);
+    text-shadow: none;
+  }
+  .playing-card + .playing-card {
+    margin-left: -9px;
+  }
+}
+.opponent:last-child .opponent-cards {
+  right: calc(100% - 4px);
+  left: auto;
+  transform: rotate(7deg);
+}
+.opponent:only-child .opponent-cards {
+  right: auto;
+  left: calc(100% - 4px);
+  transform: rotate(-7deg);
+}
+.opponent:not(:first-child):not(:last-child) .opponent-cards {
+  top: calc(100% - 5px);
+  left: 50%;
+  transform: translateX(-50%) rotate(-4deg);
+}
+.opponent .opponent-winner {
+  position: absolute;
+  top: -38px;
+  left: 50%;
+  z-index: 8;
+  width: max-content;
+  max-width: none;
+  transform: translateX(-50%);
+}
+.opponent .opponent-winner {
+  color: #fff2bd;
 }
 .my-hand-panel {
   width: min(100% - 24px, 540px);
@@ -1478,6 +1626,7 @@ button:disabled {
   }
 }
 .my-meta {
+  position: relative;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1511,6 +1660,14 @@ button:disabled {
         sans-serif;
     }
   }
+}
+.my-meta > .chip-stack {
+  position: absolute;
+  z-index: 3;
+  top: 26px;
+  left: 28px;
+  transform: scale(0.7);
+  transform-origin: top left;
 }
 .hole-cards {
   display: flex;
@@ -2189,6 +2346,11 @@ button:disabled {
     animation-delay: 120ms;
   }
 }
+.phone-felt .playing-card.winning-card {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: winner-card-reveal 850ms ease-out both;
+  }
+}
 .hole-cards .playing-card.back {
   animation: hole-deal 500ms cubic-bezier(0.18, 0.72, 0.25, 1.1) both;
   &:last-child {
@@ -2263,9 +2425,7 @@ button:disabled {
 }
 .chip-flight {
   position: absolute;
-  z-index: 8;
-  left: 50%;
-  top: 55%;
+  z-index: 12;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -2275,7 +2435,14 @@ button:disabled {
     600 18px Oswald,
     sans-serif;
   text-shadow: 0 2px 4px #000;
-  animation: chips-to-pot 950ms cubic-bezier(0.2, 0.75, 0.35, 1) both;
+  opacity: 0;
+  .flight-chips {
+    display: flex;
+    align-items: center;
+    i + i {
+      margin-left: -18px;
+    }
+  }
   i {
     display: grid;
     place-items: center;
@@ -2289,29 +2456,10 @@ button:disabled {
     font-size: 19px;
   }
 }
-.chip-flight.from-0 {
-  --sx: 0vw;
-  --sy: 26vh;
-}
-.chip-flight.from-1 {
-  --sx: -38vw;
-  --sy: 12vh;
-}
-.chip-flight.from-2 {
-  --sx: -38vw;
-  --sy: -14vh;
-}
-.chip-flight.from-3 {
-  --sx: -16vw;
-  --sy: -27vh;
-}
-.chip-flight.from-4 {
-  --sx: 38vw;
-  --sy: -14vh;
-}
-.chip-flight.from-5 {
-  --sx: 38vw;
-  --sy: 12vh;
+@media (prefers-reduced-motion: no-preference) {
+  .chip-flight {
+    animation: chips-to-pot 950ms cubic-bezier(0.2, 0.75, 0.35, 1) both;
+  }
 }
 .payout-flight {
   position: absolute;
@@ -2677,14 +2825,6 @@ button:disabled {
   .phone-felt .playing-card.small {
     width: clamp(35px, 5.6vw, 65px);
   }
-  .phone-felt .playing-card:not(.empty),
-  .my-hand-panel .playing-card:not(.empty) {
-    border-color: #ffe6a0;
-    box-shadow:
-      0 0 0 2px #a86635,
-      0 0 15px #f8c367b3,
-      0 8px 14px #0009;
-  }
   .phone-street {
     margin-top: 4px;
     color: #ffd594;
@@ -2694,14 +2834,11 @@ button:disabled {
     margin-top: 3px;
   }
   .opponents {
-    position: absolute;
-    z-index: 3;
-    inset: 13% 4% auto;
+    top: -4%;
+    left: -14%;
+    right: -14%;
     justify-content: space-between;
     gap: 5px;
-    padding: 0;
-    overflow: visible;
-    pointer-events: none;
   }
   .opponent {
     width: 15%;
@@ -2713,12 +2850,17 @@ button:disabled {
     .avatar {
       width: clamp(34px, 6vw, 58px);
     }
-    strong,
-    span {
+    > strong,
+    > span {
       max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
       font-size: 10px;
+    }
+    .opponent-seat-label,
+    .opponent-winner {
+      max-width: none;
+      overflow: visible;
     }
     &.active {
       box-shadow:
@@ -3253,18 +3395,15 @@ button:disabled {
     margin-top: 3px;
   }
   .opponents {
-    position: absolute;
-    z-index: 4;
-    top: 36%;
-    left: 2%;
-    right: 2%;
+    top: 60%;
+    left: -1%;
+    right: -1%;
     justify-content: space-between;
-    padding: 0;
     .avatar {
       width: 36px;
     }
-    strong,
-    span {
+    > .opponent > strong,
+    > .opponent > span {
       font-size: 10px;
     }
   }
@@ -3326,4 +3465,16 @@ button:disabled {
     width: 80%;
     margin: 0;
   }
+}
+
+.playing-card.winning-card:not(.empty):not(.back) {
+  z-index: 3;
+  border-color: #fff6ba;
+  outline: 3px solid #ffd45e;
+  outline-offset: 1px;
+  box-shadow:
+    0 0 0 4px #f08a37,
+    0 0 16px 8px #ffbf50,
+    0 8px 18px #000b;
+  filter: drop-shadow(0 0 8px #ffe788);
 }

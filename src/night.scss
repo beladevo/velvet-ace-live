@@ -1,0 +1,313 @@
+.night-screen,
+.night-tv {
+  min-block-size: 100dvh;
+  padding: clamp(1rem, 2vw, 2rem);
+  background: radial-gradient(circle at 50% 0, #3b223e, #080e20 65%);
+  color: #fff5dc;
+}
+.night-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-block-end: 1rem;
+  border-block-end: 1px solid #e9c87955;
+  span:last-child,
+  strong {
+    margin-inline-start: auto;
+    color: #e9c879;
+  }
+}
+.night-lobby {
+  max-inline-size: 1100px;
+  margin-inline: auto;
+  padding-block: 2rem;
+}
+.night-lobby h1 {
+  font:
+    600 clamp(2.25rem, 4vw, 4rem) Oswald,
+    sans-serif;
+  margin-block: 0.5rem;
+}
+.night-lobby h2,
+.night-board-panel h2,
+.night-tv-game h2 {
+  font-family: Oswald, sans-serif;
+}
+.night-games {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 1rem;
+  margin-block: 2rem;
+}
+.night-games article,
+.night-open-games article,
+.night-board-panel,
+.night-tv-game {
+  min-inline-size: 0;
+  padding: 1rem;
+  border: 1px solid #e9c87988;
+  border-radius: 1rem;
+  background: #15202cbf;
+}
+.night-games article h2 {
+  margin-block: 0.25rem;
+}
+.night-open-games {
+  display: grid;
+  gap: 0.75rem;
+}
+.night-open-games article {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.night-open-games article span {
+  margin-inline-end: auto;
+}
+.night-screen button,
+.night-tv button {
+  min-block-size: 44px;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid #e9c879;
+  background: #e9c879;
+  color: #24182c;
+  font-weight: 700;
+}
+.night-screen button:disabled {
+  opacity: 0.5;
+}
+.night-screen .checkers-square:disabled,
+.night-tv .checkers-square:disabled,
+.night-screen .bg-point:disabled,
+.night-tv .bg-point:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.night-link {
+  margin-block: 1rem;
+}
+.night-board-panel {
+  max-inline-size: 1000px;
+  margin-inline: auto;
+  margin-block: 1rem;
+}
+.night-board-heading,
+.night-players {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.night-board-heading h2 {
+  margin: 0;
+}
+.night-players {
+  margin-block: 1rem;
+  font-weight: 700;
+}
+.checkers-board {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  inline-size: min(100%, 600px);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  border: 6px solid #b98950;
+}
+.night-screen .checkers-square,
+.night-tv .checkers-square {
+  display: grid;
+  place-items: center;
+  min-inline-size: 0;
+  min-block-size: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #edd4a0;
+}
+.night-screen .checkers-square.dark,
+.night-tv .checkers-square.dark {
+  background: #5d3637;
+}
+.night-screen .checkers-square.selected {
+  outline: 3px solid #fff;
+  outline-offset: -3px;
+}
+.checker {
+  display: grid;
+  place-items: center;
+  inline-size: 72%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: 0 3px 5px #0008;
+  font-size: clamp(0.7rem, 2vw, 1.5rem);
+}
+.checker.gold {
+  background: #e9c879;
+  color: #5d3637;
+  border: 3px solid #fff2be;
+}
+.checker.burgundy {
+  background: #50192a;
+  color: #e9c879;
+  border: 3px solid #b87580;
+}
+.backgammon-layout {
+  display: grid;
+  gap: 1rem;
+}
+.backgammon-board {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 2px;
+  padding: 0.5rem;
+  background: #8c573c;
+  border: 6px solid #c69962;
+  border-radius: 0.5rem;
+}
+.night-screen .bg-point,
+.night-tv .bg-point {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-inline-size: 0;
+  min-block-size: clamp(5rem, 11vw, 9rem);
+  padding: 0.35rem 0.1rem;
+  border: 0;
+  border-radius: 0;
+  background: #e8c990;
+  color: #2b1727;
+  font-size: clamp(0.6rem, 1.2vw, 1rem);
+}
+.night-screen .bg-point.odd,
+.night-tv .bg-point.odd {
+  background: #a5524d;
+  color: #fff5dc;
+}
+.night-screen .bg-point.selected {
+  outline: 3px solid #fff;
+  outline-offset: -3px;
+}
+.bg-point b {
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.bg-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.bg-controls select {
+  min-block-size: 44px;
+  margin-inline: 0.4rem;
+}
+.bg-controls small {
+  inline-size: 100%;
+}
+.night-display-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+.night-tv .night-display-controls button {
+  background: transparent;
+  color: #e9c879;
+}
+.night-tv .night-display-controls button[aria-pressed="true"] {
+  background: #e9c879;
+  color: #24182c;
+}
+.night-tv-views {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding-inline-end: clamp(0px, 16vw, 210px);
+}
+.night-tv-views.split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.night-tv-views .night-board-panel {
+  inline-size: 100%;
+  margin: 0;
+  container: game-view / inline-size;
+}
+.night-tv-views .checkers-board {
+  inline-size: min(100%, 56cqi, 600px);
+}
+.night-tv-views .backgammon-board {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+.night-tv-views .bg-point {
+  min-block-size: clamp(3rem, 8cqi, 7rem);
+}
+.night-poker-table {
+  display: grid;
+  place-items: center;
+  gap: 1rem;
+  min-block-size: 220px;
+  padding: 1rem;
+  border: 14px solid #6b3d2b;
+  border-radius: 50%;
+  background: #174b45;
+  text-transform: uppercase;
+}
+.night-poker-players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block-start: 1rem;
+}
+.night-poker-players span {
+  padding: 0.5rem;
+  border: 1px solid #e9c87988;
+  border-radius: 0.5rem;
+}
+.night-tv-join {
+  position: fixed;
+  inset-inline-end: 1rem;
+  inset-block-end: 1rem;
+  display: grid;
+  place-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  background: #fff5dc;
+  color: #172823;
+  border-radius: 0.5rem;
+  font-weight: 700;
+}
+.night-tv-join img {
+  display: block;
+  inline-size: clamp(100px, 13vw, 170px);
+  aspect-ratio: 1;
+}
+@media (max-width: 900px) {
+  .night-tv-views,
+  .night-tv-views.split {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline-end: 0;
+    padding-block-end: 180px;
+  }
+  .night-tv-views .checkers-board {
+    inline-size: min(100%, 600px);
+  }
+  .night-tv-join {
+    position: static;
+    inline-size: max-content;
+    margin-inline: auto;
+  }
+}
+@media (max-width: 600px) {
+  .backgammon-board {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .night-screen .bg-point {
+    min-block-size: 4rem;
+  }
+}

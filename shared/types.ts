@@ -34,6 +34,8 @@ export interface Winner {
   seat: number;
   amount: number;
   name: string;
+  bestCards?: Card[];
+  highlightCards?: Card[];
 }
 export interface GameView {
   phase: Phase;
@@ -86,5 +88,31 @@ export interface RoomView {
   insight: FlopInsight | null;
   deadline: number | null;
   autoDealAt: number | null;
+  gameNight?: boolean;
+  pokerPlayers?: string[];
+  boards?: BoardSessionView[];
+  display?: string[];
 }
 export type Result = { ok: true } | { error: string };
+
+export type BoardKind = "checkers" | "backgammon";
+export interface CheckersView {
+  squares: number[];
+  forcedFrom: number | null;
+}
+export interface BackgammonView {
+  points: number[];
+  bar: [number, number];
+  off: [number, number];
+  dice: number[];
+  rolled: boolean;
+}
+export interface BoardSessionView {
+  id: string;
+  kind: BoardKind;
+  players: [string | null, string | null];
+  turn: 0 | 1;
+  winner: 0 | 1 | null;
+  checkers?: CheckersView;
+  backgammon?: BackgammonView;
+}

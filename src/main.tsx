@@ -6,8 +6,10 @@ import { Home } from "./Home";
 import { Join } from "./Join";
 import { Player } from "./Player";
 import { Table } from "./Table";
+import { NightPlayer, NightTV } from "./Night";
 import { playSound } from "./sound";
 import "./styles.scss";
+import "./night.scss";
 
 const params = new URLSearchParams(location.search);
 const tableCode = params.get("table")?.toUpperCase();
@@ -198,7 +200,7 @@ function App() {
       {!tableCode && !joinCode && !quickPlay ? (
         <Home onError={setError} />
       ) : tableCode ? (
-        <Table
+        room?.gameNight ? <NightTV room={room} connected={connected} emit={emit} /> : <Table
           room={room}
           seconds={seconds}
           connected={connected}
@@ -206,7 +208,7 @@ function App() {
           toggleSound={toggleSound}
         />
       ) : room && !quickPlay ? (
-        <Player
+        room.gameNight ? <NightPlayer room={room} seconds={seconds} connected={connected} sound={sound} toggleSound={toggleSound} emit={emit} /> : <Player
           room={room}
           seconds={seconds}
           connected={connected}
