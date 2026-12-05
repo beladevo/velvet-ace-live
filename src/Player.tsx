@@ -12,9 +12,10 @@ import {
   type ChipFlightView,
 } from "./ui";
 import { DealFlights, useDealFlights } from "./dealing";
+import { Countdown, useExpiringNow } from "./Countdown";
 export function Player({
   room,
-  seconds,
+  deadline,
   connected,
   onAction,
   onAvatarChange,
@@ -26,7 +27,7 @@ export function Player({
   onLeave,
 }: {
   room: RoomView;
-  seconds: number;
+  deadline: number | null;
   connected: boolean;
   onAction: (type: ActionType, total?: number) => void;
   onAvatarChange: (avatar: number) => void;
@@ -49,7 +50,7 @@ export function Player({
   const [socialOpen, setSocialOpen] = useState(false);
   const [raiseOpen, setRaiseOpen] = useState(false);
   const [message, setMessage] = useState("");
-  const [now, setNow] = useState(Date.now());
+  const now = useExpiringNow(room.social, 18000);
   const [chipFx, setChipFx] = useState<ChipFlightView[]>([]);
   const screenRef = useRef<HTMLElement>(null);
   const lastChipState = useRef<{
@@ -59,10 +60,6 @@ export function Player({
   } | null>(null);
   const chipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dealFx = useDealFlights(screenRef, game, "phone", room.playerId);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, []);
   useEffect(() => {
     if (legal) setRaise(legal.minTotal);
     setRaiseOpen(false);
@@ -270,7 +267,16 @@ export function Player({
         </div>
       </details>
       <div className="phone-dealer" aria-label="Velvet Ace dealer">
-        <img src="/assets/dealer.png" alt="" />
+        <picture>
+          <source srcSet="/assets/dealer.avif" type="image/avif" />
+          <img
+            src="/assets/dealer.webp"
+            alt=""
+            width="600"
+            height="657"
+            loading="lazy"
+          />
+        </picture>
       </div>
       <div className="phone-table">
         <div className="phone-rail">
@@ -493,7 +499,11 @@ export function Player({
           <>
             <div className="action-title">
               <span>YOUR MOVE</span>
-              <b className={seconds <= 10 ? "urgent" : ""}>{seconds}s</b>
+              <Countdown deadline={deadline}>
+                {(seconds) => (
+                  <b className={seconds <= 10 ? "urgent" : ""}>{seconds}s</b>
+                )}
+              </Countdown>
             </div>
             <div className="primary-actions">
               <button
@@ -645,11 +655,19 @@ export function Player({
                     : "Waiting for the next hand"}
             </strong>
             <small>
-              {game?.phase === "showdown"
-                ? room.autoDealAt
-                  ? `Next hand starts automatically in ${Math.max(0, Math.ceil((room.autoDealAt - now) / 1000))}s.`
-                  : "Waiting for another player to continue."
-                : "Your cards are private on this device."}
+              {game?.phase === "showdown" ? (
+                room.autoDealAt ? (
+                  <Countdown deadline={room.autoDealAt}>
+                    {(seconds) =>
+                      `Next hand starts automatically in ${seconds}s.`
+                    }
+                  </Countdown>
+                ) : (
+                  "Waiting for another player to continue."
+                )
+              ) : (
+                "Your cards are private on this device."
+              )}
             </small>
             {game?.canShow && (
               <div className="show-muck-actions">

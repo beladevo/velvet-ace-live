@@ -201,14 +201,14 @@ function BoardPanel({
 
 export function NightPlayer({
   room,
-  seconds,
+  deadline,
   connected,
   sound,
   toggleSound,
   emit,
 }: {
   room: RoomView;
-  seconds: number;
+  deadline: number | null;
   connected: boolean;
   sound: boolean;
   toggleSound: () => void;
@@ -222,7 +222,7 @@ export function NightPlayer({
       <>
         <Player
           room={room}
-          seconds={seconds}
+          deadline={deadline}
           connected={connected}
           sound={sound}
           toggleSound={toggleSound}

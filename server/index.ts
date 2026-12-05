@@ -2,6 +2,8 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { networkInterfaces } from "node:os";
+import { brotliCompress, gzip, constants } from "node:zlib";
+import { promisify } from "node:util";
 import { Server } from "socket.io";
 import QRCode from "qrcode";
 import { RoomManager } from "./rooms.js";
@@ -37,8 +39,14 @@ const types: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".woff2": "font/woff2",
   ".webmanifest": "application/manifest+json",
 };
+const compressBrotli = promisify(brotliCompress);
+const compressGzip = promisify(gzip);
+const encodedFiles = new Map<string, Promise<Buffer>>();
 
 let rooms: RoomManager;
 const limits = new Map<string, { count: number; until: number }>();
@@ -69,7 +77,10 @@ const server = http.createServer(async (request, response) => {
     response.end(JSON.stringify(value));
   };
   if (url.pathname === "/api/health") return sendJson(200, { ok: true });
-  if ((url.pathname === "/api/rooms" || url.pathname === "/api/nights") && request.method === "POST") {
+  if (
+    (url.pathname === "/api/rooms" || url.pathname === "/api/nights") &&
+    request.method === "POST"
+  ) {
     const ip = clientIp(request.headers, request.socket.remoteAddress);
     if (!allowed(`create:${ip}`, 10, 60 * 60_000))
       return sendJson(429, { error: "Too many tables created. Try later." });
@@ -102,13 +113,44 @@ const server = http.createServer(async (request, response) => {
   try {
     const relative = url.pathname === "/" ? "/index.html" : url.pathname;
     const path = resolve(root, `.${relative}`);
-    if (!path.startsWith(root)) throw new Error("Invalid path");
+    if (path !== root && !path.startsWith(`${root}/`))
+      throw new Error("Invalid path");
     const body = await readFile(path);
+    const ext = extname(path);
+    const acceptEncoding = request.headers["accept-encoding"] ?? "";
+    const encoding =
+      [".js", ".css"].includes(ext) && acceptEncoding.includes("br")
+        ? "br"
+        : [".js", ".css"].includes(ext) && acceptEncoding.includes("gzip")
+          ? "gzip"
+          : null;
+    const key = `${path}:${encoding}`;
+    if (encoding && !encodedFiles.has(key))
+      encodedFiles.set(
+        key,
+        encoding === "br"
+          ? compressBrotli(body, {
+              params: { [constants.BROTLI_PARAM_QUALITY]: 5 },
+            })
+          : compressGzip(body),
+      );
+    const result = encoding ? await encodedFiles.get(key)! : body;
+    const cache =
+      ext === ".html"
+        ? "no-store"
+        : /^\/assets\/index-[\w-]+\.(js|css)$/.test(url.pathname)
+          ? "public, max-age=31536000, immutable"
+          : [".png", ".webp", ".avif", ".svg", ".woff2"].includes(ext)
+            ? "public, max-age=2592000"
+            : "public, max-age=3600";
     response.writeHead(200, {
-      "content-type": types[extname(path)] || "application/octet-stream",
-      "cache-control": "no-store",
+      "content-type": types[ext] || "application/octet-stream",
+      "cache-control": cache,
+      "content-length": result.length,
+      ...([".js", ".css"].includes(ext) ? { vary: "Accept-Encoding" } : {}),
+      ...(encoding ? { "content-encoding": encoding } : {}),
     });
-    response.end(body);
+    response.end(result);
   } catch {
     sendJson(404, { error: "Not found" });
   }
@@ -116,7 +158,7 @@ const server = http.createServer(async (request, response) => {
 
 const io = new Server(server, {
   serveClient: true,
-  transports: ["websocket", "polling"],
+  transports: ["websocket"],
   maxHttpBufferSize: 1e5,
 });
 rooms = new RoomManager(
@@ -160,13 +202,29 @@ io.on("connection", (socket) => {
   socket.on("player:action", ({ type, total } = {}, ack = () => {}) =>
     ack(rooms.act(socket, type, total)),
   );
-  socket.on("night:poker:join", (_payload = {}, ack = () => {}) => ack(rooms.joinPoker(socket)));
-  socket.on("night:poker:leave", (_payload = {}, ack = () => {}) => ack(rooms.leavePoker(socket)));
-  socket.on("night:board:create", ({ kind } = {}, ack = () => {}) => ack(rooms.createBoard(socket, kind)));
-  socket.on("night:board:join", ({ id } = {}, ack = () => {}) => ack(rooms.joinBoard(socket, id)));
-  socket.on("night:board:leave", ({ id } = {}, ack = () => {}) => ack(rooms.leaveBoard(socket, id)));
-  socket.on("night:board:action", ({ id, action, from, to, die } = {}, ack = () => {}) => ack(rooms.boardAction(socket, id, action, from, to, die)));
-  socket.on("night:display", ({ ids } = {}, ack = () => {}) => ack(rooms.setDisplay(socket, ids)));
+  socket.on("night:poker:join", (_payload = {}, ack = () => {}) =>
+    ack(rooms.joinPoker(socket)),
+  );
+  socket.on("night:poker:leave", (_payload = {}, ack = () => {}) =>
+    ack(rooms.leavePoker(socket)),
+  );
+  socket.on("night:board:create", ({ kind } = {}, ack = () => {}) =>
+    ack(rooms.createBoard(socket, kind)),
+  );
+  socket.on("night:board:join", ({ id } = {}, ack = () => {}) =>
+    ack(rooms.joinBoard(socket, id)),
+  );
+  socket.on("night:board:leave", ({ id } = {}, ack = () => {}) =>
+    ack(rooms.leaveBoard(socket, id)),
+  );
+  socket.on(
+    "night:board:action",
+    ({ id, action, from, to, die } = {}, ack = () => {}) =>
+      ack(rooms.boardAction(socket, id, action, from, to, die)),
+  );
+  socket.on("night:display", ({ ids } = {}, ack = () => {}) =>
+    ack(rooms.setDisplay(socket, ids)),
+  );
   socket.on("host:deal", ({ fresh } = {}, ack = () => {}) =>
     ack(rooms.start(socket, !!fresh)),
   );

@@ -1,4 +1,27 @@
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&display=swap");
+@font-face {
+  font-family: "DM Sans";
+  src: url("/assets/fonts/dm-sans-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Oswald";
+  src: url("/assets/fonts/oswald-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans Fallback";
+  src: local("Arial");
+  size-adjust: 103%;
+}
+@font-face {
+  font-family: "Oswald Fallback";
+  src: local("Arial Narrow"), local("Arial");
+  size-adjust: 84%;
+}
 
 $gold: #e9c879;
 $cream: #fff5dc;
@@ -17,7 +40,7 @@ body,
 body {
   background: $navy;
   color: $cream;
-  font-family: "DM Sans", Arial, sans-serif;
+  font-family: "DM Sans", "DM Sans Fallback", Arial, sans-serif;
 }
 button,
 input {
@@ -34,7 +57,7 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  font-family: Oswald, sans-serif;
+  font-family: Oswald, "Oswald Fallback", sans-serif;
   font-weight: 500;
   letter-spacing: 0.15em;
   font-size: clamp(17px, 1.5vw, 24px);
@@ -175,36 +198,6 @@ button:disabled {
     scale: 1;
   }
 }
-.card-corner {
-  position: absolute;
-  left: 7%;
-  top: 3%;
-  display: grid;
-  justify-items: center;
-  font:
-    700 clamp(17px, 2.3vw, 34px) Oswald,
-    sans-serif;
-  line-height: 1;
-  small {
-    font-size: 0.72em;
-  }
-  &.bottom {
-    left: auto;
-    top: auto;
-    right: 7%;
-    bottom: 3%;
-    transform: rotate(180deg);
-  }
-}
-.card-pip {
-  position: absolute;
-  top: 37%;
-  left: 33%;
-  font:
-    700 clamp(28px, 3vw, 52px) Georgia,
-    serif;
-  filter: drop-shadow(1px 2px 0 #0002);
-}
 .playing-card.small .card-corner {
   font-size: clamp(12px, 1.4vw, 20px);
 }
@@ -228,11 +221,16 @@ button:disabled {
   justify-content: center;
 }
 .avatar {
+  position: relative;
   width: clamp(57px, 6.6vw, 105px);
   aspect-ratio: 1;
   border-radius: 50%;
-  background: #352d43 url("/assets/avatars.png") var(--avatar-x)
+  background: #352d43 url("/assets/avatars.webp") var(--avatar-x)
     var(--avatar-y) / 300% 200% no-repeat;
+  background-image: image-set(
+    url("/assets/avatars.avif") type("image/avif"),
+    url("/assets/avatars.webp") type("image/webp")
+  );
   border: 3px solid #a87d53;
   box-shadow:
     0 4px 0 #1b1625,
@@ -258,7 +256,14 @@ button:disabled {
   z-index: -2;
   background:
     linear-gradient(180deg, #03081730 0%, #03081742 35%, #030716d9 89%),
-    url("/assets/casino-lounge.png") center top / cover no-repeat;
+    url("/assets/casino-lounge.webp") center top / cover no-repeat;
+  background:
+    linear-gradient(180deg, #03081730 0%, #03081742 35%, #030716d9 89%),
+    image-set(
+        url("/assets/casino-lounge.avif") type("image/avif"),
+        url("/assets/casino-lounge.webp") type("image/webp")
+      )
+      center top / cover no-repeat;
 }
 .casino-screen::after {
   content: "";
@@ -350,13 +355,17 @@ button:disabled {
   width: clamp(140px, 18vw, 290px);
   height: 40%;
   pointer-events: none;
+  picture {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
   img {
     display: block;
     width: 100%;
     height: 100%;
     object-fit: contain;
     object-position: bottom;
-    filter: drop-shadow(0 8px 7px #000a) drop-shadow(0 0 16px #f5d27a44);
   }
   .dealer-label {
     position: absolute;
@@ -418,6 +427,7 @@ button:disabled {
     0 0 0 2px #dec27e66;
 }
 .table-led {
+  position: relative;
   width: 100%;
   height: 100%;
   border-radius: 50%;
@@ -435,6 +445,17 @@ button:disabled {
   box-shadow:
     0 0 13px 4px #138ffe,
     inset 0 0 9px #c4faff;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow:
+      0 0 21px 7px #168dff,
+      inset 0 0 13px #c4faff;
+    animation: rail-breathe 5s ease-in-out infinite alternate;
+  }
 }
 .table-felt {
   position: relative;
@@ -462,7 +483,7 @@ button:disabled {
   position: absolute;
   inset: 0;
   opacity: 0.16;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23n)' opacity='.7'/%3E%3C/svg%3E");
+  background-image: url("/assets/felt-noise.webp");
 }
 .felt-outline {
   position: absolute;
@@ -557,6 +578,7 @@ button:disabled {
   b {
     color: #5df3a4;
   }
+  animation: win-ribbon 700ms cubic-bezier(0.12, 0.8, 0.22, 1.15) both;
 }
 .table-seats {
   position: absolute;
@@ -927,7 +949,14 @@ button:disabled {
   min-height: 100dvh;
   background:
     linear-gradient(90deg, #040615ee, #050619a8),
-    url("/assets/casino-lounge.png") center / cover;
+    url("/assets/casino-lounge.webp") center / cover;
+  background:
+    linear-gradient(90deg, #040615ee, #050619a8),
+    image-set(
+        url("/assets/casino-lounge.avif") type("image/avif"),
+        url("/assets/casino-lounge.webp") type("image/webp")
+      )
+      center / cover;
 }
 .home-header {
   display: flex;
@@ -1160,7 +1189,14 @@ button:disabled {
   padding-bottom: max(20px, env(safe-area-inset-bottom));
   background:
     linear-gradient(#06112de8, #060b22 56%),
-    url("/assets/casino-lounge.png") center top / cover fixed;
+    url("/assets/casino-lounge.webp") center top / cover;
+  background:
+    linear-gradient(#06112de8, #060b22 56%),
+    image-set(
+        url("/assets/casino-lounge.avif") type("image/avif"),
+        url("/assets/casino-lounge.webp") type("image/webp")
+      )
+      center top / cover;
 }
 .player-hud {
   padding: 15px max(16px, env(safe-area-inset-left));
@@ -1210,6 +1246,10 @@ button:disabled {
   height: 105px;
   margin: 2px auto -53px;
   pointer-events: none;
+  picture {
+    display: block;
+    width: 100%;
+  }
   img {
     display: block;
     width: 100%;
@@ -1361,7 +1401,7 @@ button:disabled {
   position: absolute;
   inset: 0;
   opacity: 0.16;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23n)' opacity='.7'/%3E%3C/svg%3E");
+  background-image: url("/assets/felt-noise.webp");
   pointer-events: none;
 }
 .phone-felt > * {
@@ -1671,19 +1711,6 @@ button:disabled {
   transform: scale(0.7);
   transform-origin: top left;
 }
-.hole-cards {
-  display: flex;
-  justify-content: center;
-  gap: 9px;
-  margin: 15px 0 3px;
-  .playing-card {
-    width: 81px;
-    transform: rotate(-6deg);
-    &:last-child {
-      transform: rotate(6deg);
-    }
-  }
-}
 .action-panel {
   width: min(100% - 24px, 540px);
   margin: 0 auto;
@@ -1778,6 +1805,15 @@ button:disabled {
 .raise-button {
   width: 100%;
   margin-top: 15px;
+  transition:
+    transform 0.15s,
+    filter 0.15s,
+    box-shadow 0.15s;
+  &:active:not(:disabled) {
+    transform: translateY(3px) scale(0.98);
+    filter: brightness(1.15);
+    box-shadow: none;
+  }
 }
 .waiting-action {
   display: grid;
@@ -1950,6 +1986,25 @@ button:disabled {
   aspect-ratio: 1;
 }
 .card-corner {
+  position: absolute;
+  left: 7%;
+  top: 3%;
+  display: grid;
+  justify-items: center;
+  font:
+    700 clamp(17px, 2.3vw, 34px) Oswald,
+    sans-serif;
+  line-height: 1;
+  small {
+    font-size: 0.72em;
+  }
+  &.bottom {
+    left: auto;
+    top: auto;
+    right: 7%;
+    bottom: 3%;
+    transform: rotate(180deg);
+  }
   z-index: 2;
   min-width: 18%;
   font-size: 28cqw;
@@ -1962,6 +2017,13 @@ button:disabled {
   }
 }
 .card-pip {
+  position: absolute;
+  top: 37%;
+  left: 33%;
+  font:
+    700 clamp(28px, 3vw, 52px) Georgia,
+    serif;
+  filter: drop-shadow(1px 2px 0 #0002);
   inset: 0;
   display: grid;
   place-items: center;
@@ -2094,6 +2156,17 @@ button:disabled {
   }
 }
 .hole-cards {
+  display: flex;
+  justify-content: center;
+  gap: 9px;
+  margin: 15px 0 3px;
+  .playing-card {
+    width: 81px;
+    transform: rotate(-6deg);
+    &:last-child {
+      transform: rotate(6deg);
+    }
+  }
   width: fit-content;
   min-width: 175px;
   min-height: 125px;
@@ -2218,9 +2291,6 @@ button:disabled {
     font-size: 31px;
     padding: 4px 10px;
   }
-}
-.showdown-ribbon {
-  animation: win-ribbon 700ms cubic-bezier(0.12, 0.8, 0.22, 1.15) both;
 }
 .win-burst {
   position: absolute;
@@ -2353,10 +2423,13 @@ button:disabled {
   }
 }
 
-.table-led {
-  animation: rail-breathe 5s ease-in-out infinite alternate;
-}
-.seat.turn .avatar {
+.seat.turn .avatar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #fff5db30;
+  pointer-events: none;
   animation: turn-pulse 1.8s ease-in-out infinite;
 }
 .deal-flight {
@@ -2526,8 +2599,7 @@ button:disabled {
       sans-serif;
   }
 }
-.primary-actions button,
-.raise-button {
+.primary-actions button {
   transition:
     transform 0.15s,
     filter 0.15s,
@@ -2540,23 +2612,19 @@ button:disabled {
 }
 @keyframes rail-breathe {
   from {
-    box-shadow:
-      0 0 11px 3px #138ffe,
-      inset 0 0 7px #c4faff;
+    opacity: 0;
   }
   to {
-    box-shadow:
-      0 0 21px 7px #168dff,
-      inset 0 0 13px #c4faff;
+    opacity: 1;
   }
 }
 @keyframes turn-pulse {
   0%,
   100% {
-    filter: brightness(1);
+    opacity: 0;
   }
   50% {
-    filter: brightness(1.24);
+    opacity: 1;
   }
 }
 @keyframes chips-to-pot {
@@ -2677,7 +2745,14 @@ button:disabled {
     overflow: hidden;
     background:
       linear-gradient(#0a1023aa, #100b1ed9),
-      url("/assets/casino-lounge.png") center / cover;
+      url("/assets/casino-lounge.webp") center / cover;
+    background:
+      linear-gradient(#0a1023aa, #100b1ed9),
+      image-set(
+          url("/assets/casino-lounge.avif") type("image/avif"),
+          url("/assets/casino-lounge.webp") type("image/webp")
+        )
+        center / cover;
   }
   .player-hud {
     position: relative;

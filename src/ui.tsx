@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type {
   Card as PlayingCard,
   GameView,
@@ -231,7 +232,7 @@ function CourtPortrait({ rank }: { rank: "J" | "Q" | "K" }) {
   );
 }
 
-export function Card({
+export const Card = memo(function Card({
   card,
   back = false,
   small = false,
@@ -277,7 +278,7 @@ export function Card({
       {back && <span className="back-mark">♠</span>}
     </div>
   );
-}
+});
 
 export function Avatar({
   avatar,
@@ -333,7 +334,7 @@ export function AvatarPicker({
 }
 
 type SeatPlayer = PlayerView | RosterView;
-export function Seat({
+export const Seat = memo(function Seat({
   player,
   seat,
   game,
@@ -445,9 +446,9 @@ export function Seat({
       )}
     </div>
   );
-}
+});
 
-export function Board({
+export const Board = memo(function Board({
   game,
   compact = false,
 }: {
@@ -476,4 +477,4 @@ export function Board({
       ))}
     </div>
   );
-}
+});

@@ -952,8 +952,6 @@ export class RoomManager {
       );
     }, delay);
     room.autoTimer.unref();
-    for (const socket of room.sockets.values())
-      socket.emit("room:auto-deal", room.autoDealAt);
   }
 
   scheduleTurn(room: Room): void {

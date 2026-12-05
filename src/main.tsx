@@ -36,7 +36,7 @@ function App() {
   const [sound, setSound] = useState(
     localStorage.getItem("va-sound") !== "off",
   );
-  const [seconds, setSeconds] = useState(0);
+  const [deadline, setDeadline] = useState<number | null>(null);
   const socketRef = useRef<Socket | null>(null);
   const lastGameRef = useRef<{
     hand: number;
@@ -49,7 +49,7 @@ function App() {
 
   useEffect(() => {
     if (!tableCode && !joinCode && !quickPlay) return;
-    const socket = io();
+    const socket = io({ transports: ["websocket"] });
     socketRef.current = socket;
     const request = (event: string, payload: object) =>
       socket.emit(event, payload, (result: Ack) => {
@@ -122,29 +122,15 @@ function App() {
           }
         : null;
       setRoom(next);
+      setDeadline(next.deadline);
       setError("");
     });
-    socket.on("room:deadline", (deadline: number) =>
-      setRoom((current) => (current ? { ...current, deadline } : current)),
-    );
+    socket.on("room:deadline", setDeadline);
     return () => {
       socket.disconnect();
       socketRef.current = null;
     };
   }, []);
-
-  useEffect(() => {
-    const timer = setInterval(
-      () =>
-        setSeconds(
-          room?.deadline
-            ? Math.max(0, Math.ceil((room.deadline - Date.now()) / 1000))
-            : 0,
-        ),
-      250,
-    );
-    return () => clearInterval(timer);
-  }, [room?.deadline]);
 
   function emit(event: string, payload: object) {
     socketRef.current?.emit(event, payload, (result: Ack) => {
@@ -200,26 +186,45 @@ function App() {
       {!tableCode && !joinCode && !quickPlay ? (
         <Home onError={setError} />
       ) : tableCode ? (
-        room?.gameNight ? <NightTV room={room} connected={connected} emit={emit} /> : <Table
-          room={room}
-          seconds={seconds}
-          connected={connected}
-          sound={sound}
-          toggleSound={toggleSound}
-        />
+        room?.gameNight ? (
+          <NightTV room={room} connected={connected} emit={emit} />
+        ) : (
+          <Table
+            room={room}
+            deadline={deadline}
+            connected={connected}
+            sound={sound}
+            toggleSound={toggleSound}
+          />
+        )
       ) : room && !quickPlay ? (
-        room.gameNight ? <NightPlayer room={room} seconds={seconds} connected={connected} sound={sound} toggleSound={toggleSound} emit={emit} /> : <Player
-          room={room}
-          seconds={seconds}
-          connected={connected}
-          onAction={(type, total) => emit("player:action", { type, total })}
-          onAvatarChange={(choice) => emit("player:avatar", { avatar: choice })}
-          onSocial={(kind, content) => emit("player:social", { kind, content })}
-          onShow={() => emit("player:show", {})}
-          onMuck={() => emit("player:muck", {})}
-          sound={sound}
-          toggleSound={toggleSound}
-        />
+        room.gameNight ? (
+          <NightPlayer
+            room={room}
+            deadline={deadline}
+            connected={connected}
+            sound={sound}
+            toggleSound={toggleSound}
+            emit={emit}
+          />
+        ) : (
+          <Player
+            room={room}
+            deadline={deadline}
+            connected={connected}
+            onAction={(type, total) => emit("player:action", { type, total })}
+            onAvatarChange={(choice) =>
+              emit("player:avatar", { avatar: choice })
+            }
+            onSocial={(kind, content) =>
+              emit("player:social", { kind, content })
+            }
+            onShow={() => emit("player:show", {})}
+            onMuck={() => emit("player:muck", {})}
+            sound={sound}
+            toggleSound={toggleSound}
+          />
+        )
       ) : (
         <Join
           code={joinCode ?? ""}

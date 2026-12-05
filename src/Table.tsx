@@ -9,20 +9,21 @@ import {
   type ChipFlightView,
 } from "./ui";
 import { DealFlights, useDealFlights } from "./dealing";
+import { Countdown, useExpiringNow } from "./Countdown";
 export function Table({
   room,
-  seconds,
+  deadline,
   connected,
   sound,
   toggleSound,
 }: {
   room: RoomView | null;
-  seconds: number;
+  deadline: number | null;
   connected: boolean;
   sound: boolean;
   toggleSound: () => void;
 }) {
-  const [now, setNow] = useState(Date.now());
+  const now = useExpiringNow(room?.social ?? [], 6500);
   const [chipFx, setChipFx] = useState<ChipFlightView[]>([]);
   const [payoutFx, setPayoutFx] = useState<
     {
@@ -45,10 +46,6 @@ export function Table({
   } | null>(null);
   const chipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const payoutTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, []);
   useEffect(
     () => () => {
       if (chipTimer.current) clearTimeout(chipTimer.current);
@@ -158,9 +155,6 @@ export function Table({
     );
   const game = room.game;
   const ready = room.roster.filter((item) => item.connected).length;
-  const autoSeconds = room.autoDealAt
-    ? Math.max(0, Math.ceil((room.autoDealAt - now) / 1000))
-    : null;
   const seats = Array.from(
     { length: 6 },
     (_, index) => game?.players[index] ?? room.roster[index],
@@ -238,7 +232,15 @@ export function Table({
           </div>
         )}
         <div className="dealer">
-          <img src="/assets/dealer.png" alt="Velvet Ace dealer" />
+          <picture>
+            <source srcSet="/assets/dealer.avif" type="image/avif" />
+            <img
+              src="/assets/dealer.webp"
+              alt="Velvet Ace dealer"
+              width="600"
+              height="657"
+            />
+          </picture>
           <div className="dealer-label">THE DEALER</div>
         </div>
         <div className="table-shell">
@@ -331,17 +333,25 @@ export function Table({
           </strong>
         </div>
         <div className="table-bottom-actions">
-          {autoSeconds !== null ? (
-            <div className="auto-deal" aria-live="polite">
-              <span>
-                {game?.phase === "showdown" ? "NEXT HAND" : "AUTO DEAL"}
-              </span>
-              <strong>{autoSeconds}s</strong>
-            </div>
+          {room.autoDealAt ? (
+            <Countdown deadline={room.autoDealAt}>
+              {(seconds) => (
+                <div className="auto-deal" aria-live="polite">
+                  <span>
+                    {game?.phase === "showdown" ? "NEXT HAND" : "AUTO DEAL"}
+                  </span>
+                  <strong>{seconds}s</strong>
+                </div>
+              )}
+            </Countdown>
           ) : game?.turn !== undefined && game.turn >= 0 ? (
-            <span className={`countdown ${seconds <= 10 ? "urgent" : ""}`}>
-              {seconds}s
-            </span>
+            <Countdown deadline={deadline}>
+              {(seconds) => (
+                <span className={`countdown ${seconds <= 10 ? "urgent" : ""}`}>
+                  {seconds}s
+                </span>
+              )}
+            </Countdown>
           ) : null}
         </div>
       </div>
