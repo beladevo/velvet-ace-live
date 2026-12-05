@@ -158,8 +158,8 @@ export function Table({
     return (
       <main className="night-tv">
         <Brand />
-        <h1>Game night finished</h1>
-        <LedgerPanel ledger={room.ledger} closed />
+        <h1>Private table finished</h1>
+        <LedgerPanel ledger={room.ledger} closed title="Table ledger" />
       </main>
     );
   const game = room.game;
@@ -171,7 +171,7 @@ export function Table({
   const winner = game?.winners[0];
   const split = (game?.winners.length ?? 0) > 1;
   return (
-    <main className="casino-screen">
+    <main className={`casino-screen${room.ledger ? " has-ledger" : ""}`}>
       <div className="casino-backdrop" />
       <header className="table-hud">
         <div className="hud-left">
@@ -377,7 +377,7 @@ export function Table({
       </div>
       {room.ledger && (
         <div className="standalone-ledger-tv">
-          <LedgerPanel ledger={room.ledger} />
+          <LedgerPanel ledger={room.ledger} title="Table ledger" />
         </div>
       )}
       <aside className="join-widget">

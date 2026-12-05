@@ -4,11 +4,14 @@ import { Brand, Card } from "./ui";
 export function Home({ onError }: { onError: (message: string) => void }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [trackBuyIns, setTrackBuyIns] = useState(false);
   async function create(display: boolean, night = false) {
     setBusy(true);
     try {
       const response = await fetch(night ? "/api/nights" : "/api/rooms", {
         method: "POST",
+        headers: night ? undefined : { "content-type": "application/json" },
+        body: night ? undefined : JSON.stringify({ trackBuyIns }),
       });
       const data = (await response.json()) as {
         tableUrl?: string;
@@ -68,6 +71,18 @@ export function Home({ onError }: { onError: (message: string) => void }) {
             >
               PLAY POKER NOW
             </button>
+            <label className="home-track-buyins">
+              <input
+                type="checkbox"
+                checked={trackBuyIns}
+                disabled={busy}
+                onChange={(event) => setTrackBuyIns(event.target.checked)}
+              />
+              <span>
+                <strong>Track buy-ins on private tables</strong>
+                <small>Show the table ledger and settle-up list.</small>
+              </span>
+            </label>
             <button onClick={() => create(false)} disabled={busy}>
               CREATE PRIVATE TABLE
             </button>

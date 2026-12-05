@@ -220,8 +220,8 @@ function App() {
           <>
             {room.ledger?.closed ? (
               <main className="night-screen">
-                <h1>Game night finished</h1>
-                <LedgerPanel ledger={room.ledger} closed />
+                <h1>Private table finished</h1>
+                <LedgerPanel ledger={room.ledger} closed title="Table ledger" />
               </main>
             ) : (
               <Player

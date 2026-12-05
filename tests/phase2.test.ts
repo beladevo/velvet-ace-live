@@ -143,6 +143,16 @@ test("standalone private table uses the same buy-in and ledger path", () => {
   assert.equal(ctx.room.game!.bigBlind, 10);
 });
 
+test("private table creation can start with tracking on", () => {
+  const rooms = new RoomManager("http://localhost:4173");
+  const tracked = rooms.create(false, false, true);
+  assert.equal(tracked.ledger?.config.enabled, true);
+  assert.equal(tracked.ledger?.config.minBuyIn, 500);
+  assert.equal(tracked.ledger?.config.maxBuyIn, 3000);
+  assert.equal(rooms.create().ledger, null);
+  assert.equal(rooms.create(true, false, true).ledger, null);
+});
+
 test("tracking cannot be enabled after an untracked hand through a saved-off setting", () => {
   const ctx = setup();
   assert.deepEqual(

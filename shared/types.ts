@@ -108,6 +108,13 @@ export interface LedgerConfig {
   value: LedgerValue | null;
   approvalRequired: boolean;
 }
+export const DEFAULT_LEDGER_CONFIG: LedgerConfig = {
+  enabled: true,
+  minBuyIn: 500,
+  maxBuyIn: 3000,
+  value: null,
+  approvalRequired: false,
+};
 export interface LedgerRow {
   id: string;
   name: string;

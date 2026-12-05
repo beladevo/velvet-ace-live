@@ -55,6 +55,33 @@ try {
       return false;
     }
   }, "server");
+  const trackedPrivateResponse = await fetch(`${base}/api/rooms`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ trackBuyIns: true }),
+  });
+  assert.equal(trackedPrivateResponse.status, 201);
+  const trackedPrivate = await trackedPrivateResponse.json();
+  const trackedPrivateHost = await connect("tracked-private-host");
+  assert.deepEqual(
+    await trackedPrivateHost.emitWithAck("host:watch", {
+      code: trackedPrivate.code,
+      key: new URL(trackedPrivate.tableUrl).searchParams.get("key"),
+    }),
+    { ok: true },
+  );
+  await waitFor(
+    () => state.get("tracked-private-host")?.ledger?.config.enabled === true,
+    "private table tracking setting",
+  );
+  assert.equal(state.get("tracked-private-host").ledger.config.minBuyIn, 500);
+  assert.equal(state.get("tracked-private-host").ledger.config.maxBuyIn, 3000);
+  const invalidPrivateResponse = await fetch(`${base}/api/rooms`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ trackBuyIns: "yes" }),
+  });
+  assert.equal(invalidPrivateResponse.status, 400);
   const nightResponse = await fetch(`${base}/api/nights`, { method: "POST" });
   assert.equal(nightResponse.status, 201);
   const night = await nightResponse.json();

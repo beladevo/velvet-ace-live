@@ -11,6 +11,7 @@ import type {
   LedgerConfig,
   LedgerView,
 } from "../shared/types.js";
+import { DEFAULT_LEDGER_CONFIG } from "../shared/types.js";
 import {
   newBoard,
   moveCheckers,
@@ -301,7 +302,7 @@ export class RoomManager {
     return false;
   }
 
-  create(quickPlay = false, gameNight = false): Room {
+  create(quickPlay = false, gameNight = false, trackBuyIns = false): Room {
     let id: string;
     do {
       id = code();
@@ -319,7 +320,15 @@ export class RoomManager {
       heldStacks: {},
       hostPlayerId: null,
       nightEnded: false,
-      ledger: null,
+      ledger:
+        trackBuyIns && !quickPlay && !gameNight
+          ? {
+              config: { ...DEFAULT_LEDGER_CONFIG },
+              accounts: {},
+              requests: [],
+              closed: false,
+            }
+          : null,
       roster: [],
       sockets: new Map(),
       game: null,
@@ -564,8 +573,8 @@ export class RoomManager {
     const room = this.get(socket.data.roomId);
     const ledger = room?.ledger;
     if (!room || !ledger?.config.enabled || !this.isHost(socket, room))
-      return { error: "Only the host can end the night." };
-    if (ledger.closed) return { error: "The night is already finished." };
+      return { error: "Only the host can finish this table." };
+    if (ledger.closed) return { error: "The table is already finished." };
     if (
       room.game &&
       !["waiting", "showdown", "gameover"].includes(room.game.phase)

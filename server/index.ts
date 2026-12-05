@@ -86,7 +86,34 @@ const server = http.createServer(async (request, response) => {
       return sendJson(429, { error: "Too many tables created. Try later." });
     if (rooms.count() >= 200)
       return sendJson(503, { error: "Table capacity reached." });
-    const room = rooms.create(false, url.pathname === "/api/nights");
+    let trackBuyIns = false;
+    if (url.pathname === "/api/rooms") {
+      let raw = "";
+      for await (const chunk of request) {
+        raw += chunk.toString();
+        if (raw.length > 1024)
+          return sendJson(413, { error: "Table options are too large." });
+      }
+      if (raw.trim()) {
+        let options: unknown;
+        try {
+          options = JSON.parse(raw);
+        } catch {
+          return sendJson(400, { error: "Invalid table options." });
+        }
+        if (!options || typeof options !== "object" || Array.isArray(options))
+          return sendJson(400, { error: "Invalid table options." });
+        const flag = (options as { trackBuyIns?: unknown }).trackBuyIns;
+        if (flag !== undefined && typeof flag !== "boolean")
+          return sendJson(400, { error: "Track buy-ins must be on or off." });
+        trackBuyIns = flag === true;
+      }
+    }
+    const room = rooms.create(
+      false,
+      url.pathname === "/api/nights",
+      trackBuyIns,
+    );
     return sendJson(201, {
       code: room.id,
       tableUrl: rooms.tableUrl(room),

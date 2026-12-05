@@ -176,6 +176,11 @@
 .ledger-panel small {
   font-size: 0.78em;
 }
+.ledger-panel .ledger-reference {
+  display: block;
+  margin-block-start: 0.2rem;
+  opacity: 0.8;
+}
 .ledger-footer {
   display: block;
   margin-block-start: 1rem;
@@ -286,13 +291,14 @@
   padding-block-start: 0.5rem;
 }
 .standalone-ledger-tv {
-  position: fixed;
-  z-index: 20;
-  inset-inline-start: 1rem;
-  bottom: 1rem;
-  inline-size: min(48vw, 700px);
-  max-block-size: 34vh;
-  overflow: auto;
+  inline-size: min(calc(100% - 260px), 900px);
+  margin: 0 0 1rem 2vw;
+}
+.has-ledger .game-stage {
+  height: clamp(390px, 58vh, 630px);
+}
+.has-ledger .table-bottom {
+  margin-block-end: 0.75rem;
 }
 .standalone-ledger-tv .ledger-panel {
   margin: 0;
@@ -313,9 +319,7 @@
 }
 @media (max-width: 600px) {
   .standalone-ledger-tv {
-    position: static;
     inline-size: auto;
-    max-block-size: none;
     margin: 1rem;
   }
   .ledger-panel th,

@@ -1029,6 +1029,36 @@ button:disabled {
     cursor: pointer;
   }
 }
+.home-track-buyins {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 0.75rem;
+  inline-size: fit-content;
+  margin-block-start: 1rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #b69b7888;
+  border-radius: 0.5rem;
+  background: #0b0e1ac9;
+  cursor: pointer;
+  input {
+    inline-size: 20px;
+    block-size: 20px;
+    accent-color: #e9c879;
+  }
+  span {
+    display: grid;
+    gap: 0.15rem;
+  }
+  strong {
+    color: #f1cc87;
+    font-size: 0.9rem;
+  }
+  small {
+    color: #d1d2dd;
+    font-size: 0.75rem;
+  }
+}
 .code-entry {
   margin-top: 25px;
   label {

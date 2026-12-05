@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DEFAULT_LEDGER_CONFIG } from "../shared/types";
 import type { LedgerConfig, LedgerView, RoomView } from "../shared/types";
 
 export const ledgerFooter =
@@ -62,16 +63,24 @@ export function BuyInChoice({
 export function LedgerPanel({
   ledger,
   closed = false,
+  title = "Night ledger",
 }: {
   ledger: LedgerView;
   closed?: boolean;
+  title?: string;
 }) {
   const currency = ledger.config.value?.currency;
   const names = new Map(ledger.rows.map((row) => [row.id, row.name]));
   return (
-    <section className="ledger-panel" aria-label="Night ledger">
-      <h2>Night ledger</h2>
-      {!closed && !ledger.closed && <strong>If the night ended now</strong>}
+    <section className="ledger-panel" aria-label={title}>
+      <h2>{title}</h2>
+      {!closed && !ledger.closed && (
+        <strong>
+          {title === "Night ledger"
+            ? "If the night ended now"
+            : "If the table ended now"}
+        </strong>
+      )}
       {ledger.note && <p className="ledger-note">{ledger.note}</p>}
       {ledger.status && <p role="status">{ledger.status}</p>}
       <div className="ledger-table-wrap">
@@ -95,6 +104,11 @@ export function LedgerPanel({
                     <small>
                       {" "}
                       ({row.rebuys} rebuy{row.rebuys === 1 ? "" : "s"})
+                    </small>
+                  )}
+                  {ledger.config.value && (
+                    <small className="ledger-reference">
+                      {reference(row.boughtIn, ledger.config)}
                     </small>
                   )}
                 </td>
@@ -163,7 +177,10 @@ export function LedgerPhone({
         ledger.closed || room.nightEnded || (openForJoin && !own) || undefined
       }
     >
-      <summary>Night ledger{own ? ` · ${fmt(own.stack)} chips` : ""}</summary>
+      <summary>
+        {room.gameNight ? "Night ledger" : "Table ledger"}
+        {own ? ` · ${fmt(own.stack)} chips` : ""}
+      </summary>
       {!own && !ledger.closed && <BuyInChoice room={room} emit={emit} />}
       {own && !own.final && !ledger.closed && (
         <div className="ledger-player-actions">
@@ -220,7 +237,10 @@ export function LedgerPhone({
           </button>
         </div>
       )}
-      <LedgerPanel ledger={ledger} />
+      <LedgerPanel
+        ledger={ledger}
+        title={room.gameNight ? "Night ledger" : "Table ledger"}
+      />
     </details>
   );
 }
@@ -233,11 +253,8 @@ export function LedgerHostControls({
   emit: (event: string, payload: object) => void;
 }) {
   const initial = room.ledger?.config ?? {
+    ...DEFAULT_LEDGER_CONFIG,
     enabled: false,
-    minBuyIn: 500,
-    maxBuyIn: 3000,
-    value: null,
-    approvalRequired: false,
   };
   const [config, setConfig] = useState<LedgerConfig>(initial);
   const [ratioOn, setRatioOn] = useState(!!initial.value);
@@ -395,7 +412,7 @@ export function LedgerHostControls({
         ))}
       {room.ledger?.config.enabled && !room.ledger.closed && (
         <button type="button" onClick={() => emit("host:ledger:close", {})}>
-          End night · Settle up
+          {room.gameNight ? "End night" : "Finish table"} · Settle up
         </button>
       )}
     </section>
