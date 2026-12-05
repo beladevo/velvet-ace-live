@@ -199,6 +199,62 @@ function BoardPanel({
   );
 }
 
+function HostControls({
+  room,
+  emit,
+}: {
+  room: RoomView;
+  emit: (event: string, payload: object) => void;
+}) {
+  if (!room.isHost) return null;
+  const options = [
+    { id: "poker", name: "♠ Poker" },
+    ...(room.boards ?? []).map((board) => ({
+      id: board.id,
+      name: title(board.kind),
+    })),
+  ];
+  const display = room.display ?? ["poker"];
+  const tableUrl = localStorage.getItem(`va-table-url-${room.code}`);
+  return (
+    <details className="night-host-controls">
+      <summary>Host controls</summary>
+      <div>
+        <strong>Show on TV</strong>
+        {options.map((option) => (
+          <label key={option.id}>
+            <input
+              type="checkbox"
+              checked={display.includes(option.id)}
+              onChange={() => {
+                const next = display.includes(option.id)
+                  ? display.filter((id) => id !== option.id)
+                  : [...display, option.id].slice(-2);
+                if (next.length) emit("night:display", { ids: next });
+              }}
+            />{" "}
+            {option.name}
+          </label>
+        ))}
+        {tableUrl && (
+          <a href={tableUrl} target="_blank" rel="noreferrer">
+            Open TV display
+          </a>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            if (confirm("Finish this game night for everyone?"))
+              emit("host:end-night", {});
+          }}
+        >
+          End night
+        </button>
+      </div>
+    </details>
+  );
+}
+
 export function NightPlayer({
   room,
   deadline,
@@ -217,6 +273,14 @@ export function NightPlayer({
   const id = room.playerId;
   const inPoker = !!id && !!room.pokerPlayers?.includes(id);
   const ownBoard = room.boards?.find((board) => board.players.includes(id));
+  if (room.nightEnded)
+    return (
+      <main className="night-screen">
+        <Brand />
+        <h1>Game night finished</h1>
+        <p>Thanks for playing.</p>
+      </main>
+    );
   if (inPoker)
     return (
       <>
@@ -233,6 +297,7 @@ export function NightPlayer({
           onMuck={() => emit("player:muck", {})}
           onLeave={() => emit("night:poker:leave", {})}
         />
+        <HostControls room={room} emit={emit} />
       </>
     );
   return (
@@ -242,6 +307,7 @@ export function NightPlayer({
         <span>GAME NIGHT · {room.code}</span>
         <span>{connected ? "LIVE" : "RECONNECTING"}</span>
       </header>
+      <HostControls room={room} emit={emit} />
       {ownBoard ? (
         <>
           <button
@@ -343,11 +409,9 @@ export function NightPlayer({
 export function NightTV({
   room,
   connected,
-  emit,
 }: {
   room: RoomView | null;
   connected: boolean;
-  emit: (event: string, payload: object) => void;
 }) {
   if (!room)
     return (
@@ -356,20 +420,14 @@ export function NightTV({
         <span>{connected ? "Opening game night…" : "Reconnecting…"}</span>
       </main>
     );
-  const options = [
-    { id: "poker", name: "♠ Poker" },
-    ...(room.boards ?? []).map((board) => ({
-      id: board.id,
-      name: title(board.kind),
-    })),
-  ];
+  if (room.nightEnded)
+    return (
+      <main className="night-tv">
+        <Brand />
+        <h1>Game night finished</h1>
+      </main>
+    );
   const display = room.display ?? ["poker"];
-  const toggle = (id: string) => {
-    const next = display.includes(id)
-      ? display.filter((value) => value !== id)
-      : [...display, id].slice(-2);
-    if (next.length) emit("night:display", { ids: next });
-  };
   return (
     <main className="night-tv">
       <header className="night-header">
@@ -377,18 +435,6 @@ export function NightTV({
         <span>PRIVATE GAME NIGHT</span>
         <strong>{room.code}</strong>
       </header>
-      <nav className="night-display-controls" aria-label="Games shown on TV">
-        {options.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            aria-pressed={display.includes(option.id)}
-            onClick={() => toggle(option.id)}
-          >
-            {option.name}
-          </button>
-        ))}
-      </nav>
       <div className={`night-tv-views ${display.length === 2 ? "split" : ""}`}>
         {display.map((id) =>
           id === "poker" ? (

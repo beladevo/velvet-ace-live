@@ -9,7 +9,13 @@ import type {
   SocialKind,
   BoardKind,
 } from "../shared/types.js";
-import { newBoard, moveCheckers, moveBackgammon, rollBackgammon, type BoardSession } from "./board-games.js";
+import {
+  newBoard,
+  moveCheckers,
+  moveBackgammon,
+  rollBackgammon,
+  type BoardSession,
+} from "./board-games.js";
 import { PokerGame } from "./game.js";
 import { VIP_FLOP_INSIGHT_ENABLED } from "./flags.js";
 import { clientIp } from "./client-ip.js";
@@ -52,6 +58,9 @@ interface Room {
   pokerPlayers: string[];
   boards: BoardSession[];
   display: string[];
+  heldStacks: Record<string, number>;
+  hostPlayerId: string | null;
+  nightEnded: boolean;
   roster: RosterPlayer[];
   sockets: Map<string, Socket>;
   game: PokerGame | null;
@@ -135,6 +144,9 @@ export class RoomManager {
         pokerPlayers: saved.pokerPlayers ?? [],
         boards: saved.boards ?? [],
         display: saved.display ?? ["poker"],
+        heldStacks: saved.heldStacks ?? {},
+        hostPlayerId: saved.hostPlayerId ?? null,
+        nightEnded: saved.nightEnded ?? false,
         roster: saved.roster.map((player) => ({
           ...player,
           connected: player.bot === true,
@@ -172,6 +184,9 @@ export class RoomManager {
       pokerPlayers: room.pokerPlayers,
       boards: room.boards,
       display: room.display,
+      heldStacks: room.heldStacks,
+      hostPlayerId: room.hostPlayerId,
+      nightEnded: room.nightEnded,
       createdAt: room.createdAt,
       lastActiveAt: room.lastActiveAt,
       roster: room.roster.map(
@@ -289,6 +304,9 @@ export class RoomManager {
       pokerPlayers: [],
       boards: [],
       display: ["poker"],
+      heldStacks: {},
+      hostPlayerId: null,
+      nightEnded: false,
       roster: [],
       sockets: new Map(),
       game: null,
@@ -336,6 +354,44 @@ export class RoomManager {
     return { ok: true };
   }
 
+  private isHost(socket: Socket, room: Room): boolean {
+    return (
+      socket.data.role === "host" ||
+      (socket.data.role === "player" &&
+        socket.data.playerId === room.hostPlayerId)
+    );
+  }
+
+  claimHost(socket: Socket, key: unknown) {
+    const room = this.get(socket.data.roomId);
+    if (
+      !room ||
+      room.quickPlay ||
+      socket.data.role !== "player" ||
+      typeof key !== "string" ||
+      secretHash(key) !== room.hostKeyHash
+    )
+      return { error: "Invalid host key." };
+    room.hostPlayerId = socket.data.playerId;
+    this.send(room);
+    return { ok: true };
+  }
+
+  endNight(socket: Socket) {
+    const room = this.get(socket.data.roomId);
+    if (!room?.gameNight || !this.isHost(socket, room))
+      return { error: "Only the night host can finish the night." };
+    if (
+      room.game &&
+      !["waiting", "showdown", "gameover"].includes(room.game.phase)
+    )
+      return { error: "Finish the current poker hand first." };
+    room.nightEnded = true;
+    room.config.paused = true;
+    this.send(room);
+    return { ok: true };
+  }
+
   joinPlayer(
     socket: Socket,
     id: unknown,
@@ -366,7 +422,8 @@ export class RoomManager {
     if (!player) {
       if (room.config.locked)
         return { error: "This table is locked to new guests." };
-      if (room.roster.length >= (room.gameNight ? 16 : 6)) return { error: "This room is full." };
+      if (room.roster.length >= (room.gameNight ? 16 : 6))
+        return { error: "This room is full." };
       const displayName = cleanName(name);
       if (displayName.length < 2)
         return { error: "Enter a name with at least two characters." };
@@ -429,7 +486,7 @@ export class RoomManager {
           Number(a.roster.some((player) => player.bot)) -
             Number(b.roster.some((player) => player.bot)) ||
           b.roster.filter((player) => player.connected && !player.bot).length -
-          a.roster.filter((player) => player.connected && !player.bot).length,
+            a.roster.filter((player) => player.connected && !player.bot).length,
       )[0];
     if (!room && this.rooms.size >= 200)
       return { error: "Table capacity reached." };
@@ -488,6 +545,17 @@ export class RoomManager {
         player.connected = [...room.sockets.values()].some(
           (other) => other.data.playerId === player.id,
         );
+      if (
+        player &&
+        !player.connected &&
+        room.game &&
+        ["waiting", "showdown", "gameover"].includes(room.game.phase)
+      ) {
+        const stack = room.game.players.find(
+          (item) => item.id === player.id,
+        )?.stack;
+        if (stack !== undefined) room.heldStacks[player.id] = stack;
+      }
     }
     socket.leave(room.id);
     socket.data.roomId = null;
@@ -496,14 +564,19 @@ export class RoomManager {
 
   start(socket: Socket, fresh = false) {
     const room = this.get(socket.data.roomId);
-    if (!room || socket.data.role !== "host")
+    if (!room || !this.isHost(socket, room))
       return { error: "Only the table host can deal." };
     return this.deal(room, fresh);
   }
 
   private deal(room: Room, fresh = false) {
+    if (room.nightEnded) return { error: "This game night has ended." };
     if (room.config.paused) return { error: "This table is paused." };
-    const ready = room.roster.filter((player) => player.connected && (!room.gameNight || room.pokerPlayers.includes(player.id)));
+    const ready = room.roster.filter(
+      (player) =>
+        player.connected &&
+        (!room.gameNight || room.pokerPlayers.includes(player.id)),
+    );
     if (ready.length < 2)
       return { error: "At least two connected players are needed." };
     if (
@@ -518,21 +591,27 @@ export class RoomManager {
     const seatsChanged =
       previousIds.length !== readyIds.length ||
       previousIds.some((id, index) => id !== readyIds[index]);
+    if (fresh) room.heldStacks = {};
     if (fresh || !previous || previous.phase === "gameover" || seatsChanged) {
       const stacks = new Map(
         previous?.players.map((player) => [player.id, player.stack]) ?? [],
       );
+      for (const player of previous?.players ?? [])
+        if (!readyIds.includes(player.id))
+          room.heldStacks[player.id] = player.stack;
       room.game = new PokerGame(
         ready.map((player) => ({
           id: player.id,
           name: player.name,
-          stack:
-            fresh || previous?.phase === "gameover"
-              ? room.config.startingStack
-              : (stacks.get(player.id) ?? room.config.startingStack),
+          stack: fresh
+            ? room.config.startingStack
+            : (stacks.get(player.id) ??
+              room.heldStacks[player.id] ??
+              room.config.startingStack),
         })),
         () => this.send(room),
       );
+      for (const player of ready) delete room.heldStacks[player.id];
       if (!fresh && previous && previous.phase !== "gameover") {
         room.game.hand = previous.hand;
         const dealerId = previous.players[previous.dealer]?.id;
@@ -641,11 +720,22 @@ export class RoomManager {
   joinPoker(socket: Socket) {
     const room = this.get(socket.data.roomId);
     const id = socket.data.playerId as string | undefined;
-    if (!room?.gameNight || socket.data.role !== "player" || !id) return { error: "Join a game night first." };
+    if (!room?.gameNight || socket.data.role !== "player" || !id)
+      return { error: "Join a game night first." };
+    if (room.nightEnded) return { error: "This game night has ended." };
     if (room.pokerPlayers.includes(id)) return { ok: true };
-    if (room.pokerPlayers.length >= 6) return { error: "The poker table is full." };
-    if (room.boards.some((board) => board.winner === null && board.players.includes(id))) return { error: "Finish your board game first." };
-    if (room.game && !["waiting", "showdown", "gameover"].includes(room.game.phase))
+    if (room.pokerPlayers.length >= 6)
+      return { error: "The poker table is full." };
+    if (
+      room.boards.some(
+        (board) => board.winner === null && board.players.includes(id),
+      )
+    )
+      return { error: "Finish your board game first." };
+    if (
+      room.game &&
+      !["waiting", "showdown", "gameover"].includes(room.game.phase)
+    )
       return { error: "Join poker between hands." };
     room.pokerPlayers.push(id);
     this.send(room);
@@ -655,9 +745,15 @@ export class RoomManager {
   leavePoker(socket: Socket) {
     const room = this.get(socket.data.roomId);
     const id = socket.data.playerId as string | undefined;
-    if (!room?.gameNight || !id || !room.pokerPlayers.includes(id)) return { error: "You are not at this table." };
-    if (room.game && !["waiting", "showdown", "gameover"].includes(room.game.phase))
+    if (!room?.gameNight || !id || !room.pokerPlayers.includes(id))
+      return { error: "You are not at this table." };
+    if (
+      room.game &&
+      !["waiting", "showdown", "gameover"].includes(room.game.phase)
+    )
       return { error: "Leave poker between hands." };
+    const stack = room.game?.players.find((player) => player.id === id)?.stack;
+    if (stack !== undefined) room.heldStacks[id] = stack;
     room.pokerPlayers = room.pokerPlayers.filter((playerId) => playerId !== id);
     this.send(room);
     return { ok: true };
@@ -666,9 +762,17 @@ export class RoomManager {
   createBoard(socket: Socket, kind: unknown) {
     const room = this.get(socket.data.roomId);
     const id = socket.data.playerId as string | undefined;
-    if (!room?.gameNight || socket.data.role !== "player" || !id) return { error: "Join a game night first." };
-    if (kind !== "checkers" && kind !== "backgammon") return { error: "Choose a game." };
-    if (room.pokerPlayers.includes(id) || room.boards.some((board) => board.winner === null && board.players.includes(id)))
+    if (!room?.gameNight || socket.data.role !== "player" || !id)
+      return { error: "Join a game night first." };
+    if (room.nightEnded) return { error: "This game night has ended." };
+    if (kind !== "checkers" && kind !== "backgammon")
+      return { error: "Choose a game." };
+    if (
+      room.pokerPlayers.includes(id) ||
+      room.boards.some(
+        (board) => board.winner === null && board.players.includes(id),
+      )
+    )
       return { error: "Leave your current game first." };
     if (room.boards.filter((board) => board.winner === null).length >= 8)
       return { error: "Game night is full." };
@@ -681,11 +785,19 @@ export class RoomManager {
   joinBoard(socket: Socket, boardId: unknown) {
     const room = this.get(socket.data.roomId);
     const id = socket.data.playerId as string | undefined;
-    if (!room?.gameNight || socket.data.role !== "player" || !id) return { error: "Join a game night first." };
+    if (!room?.gameNight || socket.data.role !== "player" || !id)
+      return { error: "Join a game night first." };
+    if (room.nightEnded) return { error: "This game night has ended." };
     const board = room.boards.find((item) => item.id === boardId);
-    if (!board || board.players[1] || board.winner !== null) return { error: "This game is unavailable." };
+    if (!board || board.players[1] || board.winner !== null)
+      return { error: "This game is unavailable." };
     if (board.players[0] === id) return { ok: true };
-    if (room.pokerPlayers.includes(id) || room.boards.some((item) => item.winner === null && item.players.includes(id)))
+    if (
+      room.pokerPlayers.includes(id) ||
+      room.boards.some(
+        (item) => item.winner === null && item.players.includes(id),
+      )
+    )
       return { error: "Leave your current game first." };
     board.players[1] = id;
     this.send(room);
@@ -696,7 +808,8 @@ export class RoomManager {
     const room = this.get(socket.data.roomId);
     const id = socket.data.playerId as string | undefined;
     const board = room?.boards.find((item) => item.id === boardId);
-    if (!room?.gameNight || !board || !id || !board.players.includes(id)) return { error: "You are not in this game." };
+    if (!room?.gameNight || !board || !id || !board.players.includes(id))
+      return { error: "You are not in this game." };
     if (board.players[1] && board.winner === null)
       board.winner = board.players[0] === id ? 1 : 0;
     else room.boards = room.boards.filter((item) => item.id !== board.id);
@@ -706,16 +819,32 @@ export class RoomManager {
     return { ok: true };
   }
 
-  boardAction(socket: Socket, boardId: unknown, action: unknown, from: unknown, to: unknown, die: unknown) {
+  boardAction(
+    socket: Socket,
+    boardId: unknown,
+    action: unknown,
+    from: unknown,
+    to: unknown,
+    die: unknown,
+  ) {
     const room = this.get(socket.data.roomId);
     const board = room?.boards.find((item) => item.id === boardId);
     const side = board?.players.indexOf(socket.data.playerId);
-    if (!room?.gameNight || room.config.paused || !board || (side !== 0 && side !== 1))
+    if (
+      !room?.gameNight ||
+      room.config.paused ||
+      !board ||
+      (side !== 0 && side !== 1)
+    )
       return { error: "This move is unavailable." };
-    const moved = board.kind === "checkers"
-      ? action === "move" && moveCheckers(board, side, Number(from), Number(to))
-      : action === "roll" ? rollBackgammon(board, side)
-      : action === "move" && moveBackgammon(board, side, Number(from), Number(to), Number(die));
+    const moved =
+      board.kind === "checkers"
+        ? action === "move" &&
+          moveCheckers(board, side, Number(from), Number(to))
+        : action === "roll"
+          ? rollBackgammon(board, side)
+          : action === "move" &&
+            moveBackgammon(board, side, Number(from), Number(to), Number(die));
     if (!moved) return { error: "This move is not legal." };
     this.send(room);
     return { ok: true };
@@ -723,9 +852,17 @@ export class RoomManager {
 
   setDisplay(socket: Socket, ids: unknown) {
     const room = this.get(socket.data.roomId);
-    if (!room?.gameNight || socket.data.role !== "host" || !Array.isArray(ids)
-      || ids.length < 1 || ids.length > 2 || new Set(ids).size !== ids.length
-      || !ids.every((id) => id === "poker" || room.boards.some((board) => board.id === id)))
+    if (
+      !room?.gameNight ||
+      !this.isHost(socket, room) ||
+      !Array.isArray(ids) ||
+      ids.length < 1 ||
+      ids.length > 2 ||
+      new Set(ids).size !== ids.length ||
+      !ids.every(
+        (id) => id === "poker" || room.boards.some((board) => board.id === id),
+      )
+    )
       return { error: "Choose one or two games to show." };
     room.display = ids;
     this.send(room);
@@ -862,14 +999,16 @@ export class RoomManager {
     this.scheduleTurn(room);
     this.scheduleAutoDeal(room);
     const game = room.game;
-    const roster = room.roster.map(({ id, name, connected, seat, avatar, bot }) => ({
-      id,
-      name,
-      connected,
-      seat,
-      avatar,
-      bot,
-    }));
+    const roster = room.roster.map(
+      ({ id, name, connected, seat, avatar, bot }) => ({
+        id,
+        name,
+        connected,
+        seat,
+        avatar,
+        bot,
+      }),
+    );
     for (const socket of room.sockets.values()) {
       const viewerId =
         socket.data.role === "player" ? socket.data.playerId : null;
@@ -904,6 +1043,8 @@ export class RoomManager {
         pokerPlayers: room.gameNight ? room.pokerPlayers : undefined,
         boards: room.gameNight ? room.boards : undefined,
         display: room.gameNight ? room.display : undefined,
+        isHost: socket.data.role === "player" && viewerId === room.hostPlayerId,
+        nightEnded: room.gameNight ? room.nightEnded : undefined,
       };
       socket.emit("room:state", view);
     }
@@ -912,14 +1053,24 @@ export class RoomManager {
   private scheduleAutoDeal(room: Room): void {
     const game = room.game;
     const phase = game?.phase;
-    const ready = room.roster.filter((player) => player.connected && (!room.gameNight || room.pokerPlayers.includes(player.id)));
-    const eligible =
-      game?.players.filter((player) => player.stack > 0).length ?? 0;
+    const ready = room.roster.filter(
+      (player) =>
+        player.connected &&
+        (!room.gameNight || room.pokerPlayers.includes(player.id)),
+    );
+    const eligible = ready.filter(
+      (player) =>
+        (game?.players.find((item) => item.id === player.id)?.stack ??
+          room.heldStacks[player.id] ??
+          room.config.startingStack) > 0,
+    ).length;
     const canDeal =
       room.config.autoDeal &&
       !room.config.paused &&
       ready.some((player) => !player.bot) &&
       ready.length >= 2 &&
+      eligible >= 2 &&
+      !room.nightEnded &&
       (!game ||
         phase === "waiting" ||
         phase === "showdown" ||
@@ -946,10 +1097,7 @@ export class RoomManager {
       room.autoKey = null;
       room.autoTimer = null;
       room.autoDealAt = null;
-      this.deal(
-        room,
-        phase === "gameover" || (phase === "showdown" && eligible < 2),
-      );
+      this.deal(room);
     }, delay);
     room.autoTimer.unref();
   }
@@ -991,9 +1139,7 @@ export class RoomManager {
     room.deadline = key ? Date.now() + room.config.turnSeconds * 1000 : null;
     if (!key || !game) return;
     const player = game.players[game.turn];
-    const rosterPlayer = room.roster.find(
-      (item) => item.id === player.id,
-    );
+    const rosterPlayer = room.roster.find((item) => item.id === player.id);
     const wait = rosterPlayer?.bot
       ? randomInt(900, 1800)
       : rosterPlayer?.connected
@@ -1008,7 +1154,11 @@ export class RoomManager {
         const choice = randomInt(100);
         if (legal.canRaise && choice < 12)
           game.act(game.turn, "raise", legal.minTotal);
-        else if (!legal.canCheck && choice < 25 && legal.toCall > game.players[game.turn].stack / 4)
+        else if (
+          !legal.canCheck &&
+          choice < 25 &&
+          legal.toCall > game.players[game.turn].stack / 4
+        )
           game.act(game.turn, "fold");
         else game.act(game.turn, legal.canCheck ? "check" : "call");
       } else game.act(game.turn, legal.canCheck ? "check" : "fold");

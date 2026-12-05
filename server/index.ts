@@ -172,6 +172,12 @@ io.on("connection", (socket) => {
   socket.on("host:watch", ({ code, key } = {}, ack = () => {}) =>
     ack(rooms.bindHost(socket, code, key)),
   );
+  socket.on("host:claim", ({ key } = {}, ack = () => {}) =>
+    ack(rooms.claimHost(socket, key)),
+  );
+  socket.on("host:end-night", (_payload = {}, ack = () => {}) =>
+    ack(rooms.endNight(socket)),
+  );
   socket.on(
     "player:join",
     ({ code, name, token, avatar } = {}, ack = () => {}) => {

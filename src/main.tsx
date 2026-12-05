@@ -24,6 +24,12 @@ type Ack = {
   code?: string;
 };
 
+function claimPhoneHost(socket: Socket, code: string) {
+  const tableUrl = localStorage.getItem(`va-table-url-${code}`);
+  const key = tableUrl ? new URL(tableUrl).searchParams.get("key") : null;
+  if (key) socket.emit("host:claim", { key });
+}
+
 function App() {
   const [room, setRoom] = useState<RoomView | null>(null);
   const [error, setError] = useState("");
@@ -64,6 +70,7 @@ function App() {
           localStorage.setItem(`va-token-${joinCode}`, result.token);
           localStorage.setItem("va-name", result.name ?? "");
           setJoining(true);
+          if (joinCode) claimPhoneHost(socket, joinCode);
         }
       });
     socket.on("connect", () => {
@@ -172,6 +179,7 @@ function App() {
         }
         localStorage.setItem(`va-token-${code}`, result.token ?? "");
         localStorage.setItem("va-name", result.name ?? playerName);
+        if (socketRef.current) claimPhoneHost(socketRef.current, code);
       },
     );
   }
@@ -187,7 +195,7 @@ function App() {
         <Home onError={setError} />
       ) : tableCode ? (
         room?.gameNight ? (
-          <NightTV room={room} connected={connected} emit={emit} />
+          <NightTV room={room} connected={connected} />
         ) : (
           <Table
             room={room}

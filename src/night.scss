@@ -79,6 +79,43 @@
 .night-screen button:disabled {
   opacity: 0.5;
 }
+.night-host-controls {
+  position: fixed;
+  z-index: 30;
+  top: 72px;
+  right: 12px;
+  max-width: min(92vw, 280px);
+  color: #fff5dc;
+  summary {
+    width: fit-content;
+    margin-left: auto;
+    padding: 8px 12px;
+    border: 1px solid #e9c879;
+    border-radius: 8px;
+    background: #24172c;
+    cursor: pointer;
+  }
+  > div {
+    display: grid;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid #e9c879;
+    border-radius: 8px;
+    background: #15202c;
+  }
+  label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  input {
+    width: 20px;
+    height: 20px;
+  }
+  a {
+    color: #e9c879;
+  }
+}
 .night-screen .checkers-square:disabled,
 .night-tv .checkers-square:disabled,
 .night-screen .bg-point:disabled,

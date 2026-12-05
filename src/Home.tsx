@@ -7,7 +7,9 @@ export function Home({ onError }: { onError: (message: string) => void }) {
   async function create(display: boolean, night = false) {
     setBusy(true);
     try {
-      const response = await fetch(night ? "/api/nights" : "/api/rooms", { method: "POST" });
+      const response = await fetch(night ? "/api/nights" : "/api/rooms", {
+        method: "POST",
+      });
       const data = (await response.json()) as {
         tableUrl?: string;
         error?: string;
@@ -54,13 +56,16 @@ export function Home({ onError }: { onError: (message: string) => void }) {
           </p>
           <button
             className="gold-button"
-            onClick={() => create(true, true)}
+            onClick={() => create(false, true)}
             disabled={busy}
           >
             START GAME NIGHT <span>→</span>
           </button>
           <div className="home-other-actions">
-            <button onClick={() => (location.href = "/?quick=1")} disabled={busy}>
+            <button
+              onClick={() => (location.href = "/?quick=1")}
+              disabled={busy}
+            >
               PLAY POKER NOW
             </button>
             <button onClick={() => create(false)} disabled={busy}>
@@ -84,9 +89,7 @@ export function Home({ onError }: { onError: (message: string) => void }) {
               <button onClick={go}>JOIN TABLE</button>
             </div>
           </div>
-          <small>
-            Private rooms · One or two TV views · Fictional chips
-          </small>
+          <small>Private rooms · One or two TV views · Fictional chips</small>
         </div>
         <div className="home-preview">
           <div className="preview-glow" />

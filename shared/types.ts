@@ -92,6 +92,8 @@ export interface RoomView {
   pokerPlayers?: string[];
   boards?: BoardSessionView[];
   display?: string[];
+  isHost?: boolean;
+  nightEnded?: boolean;
 }
 export type Result = { ok: true } | { error: string };
 

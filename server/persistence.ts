@@ -17,6 +17,9 @@ export interface SavedRoom {
   pokerPlayers?: string[];
   boards?: BoardSession[];
   display?: string[];
+  heldStacks?: Record<string, number>;
+  hostPlayerId?: string | null;
+  nightEnded?: boolean;
   roster: {
     id: string;
     tokenHash: string;

@@ -87,6 +87,11 @@ try {
   const nightReconnect = await connect("night-reconnect");
   assert.equal((await nightReconnect.emitWithAck("player:join", { code: night.code, name: "Alice", token: nightA.token })).ok, true);
   await waitFor(() => state.get("night-reconnect")?.playerId === state.get("night-alice")?.playerId, "game-night reconnect");
+  assert.deepEqual(await nightReconnect.emitWithAck("host:claim", { key: nightKey }), { ok: true });
+  await waitFor(() => state.get("night-reconnect")?.isHost === true, "phone host claim");
+  assert.deepEqual(await nightReconnect.emitWithAck("night:display", { ids: ["poker"] }), { ok: true });
+  assert.ok((await nightBob.emitWithAck("night:display", { ids: ["poker"] })).error);
+  assert.ok((await nightReconnect.emitWithAck("host:end-night", {})).error);
   const quickOne = await connect("quick-one");
   const firstQuick = await quickOne.emitWithAck("player:quick-join", {
     name: "Quick One",
