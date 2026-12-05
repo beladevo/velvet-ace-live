@@ -19,6 +19,7 @@ import {
   type BoardSession,
 } from "./board-games.js";
 import { PokerGame } from "./game.js";
+import { decideBotAction } from "./bot-decision.js";
 import { VIP_FLOP_INSIGHT_ENABLED } from "./flags.js";
 import { clientIp } from "./client-ip.js";
 import {
@@ -1579,17 +1580,23 @@ export class RoomManager {
       if (room.turnKey !== key) return;
       const legal = game.legalActions(game.turn);
       if (!legal) return;
-      if (rosterPlayer?.bot) {
-        const choice = randomInt(100);
-        if (legal.canRaise && choice < 12)
-          game.act(game.turn, "raise", legal.minTotal);
-        else if (
-          !legal.canCheck &&
-          choice < 25 &&
-          legal.toCall > game.players[game.turn].stack / 4
-        )
-          game.act(game.turn, "fold");
-        else game.act(game.turn, legal.canCheck ? "check" : "call");
+      if (room.quickPlay && rosterPlayer?.bot) {
+        const actor = game.players[game.turn];
+        const decision = decideBotAction({
+          id: actor.id,
+          hole: actor.cards,
+          board: game.board,
+          phase: game.phase,
+          seat: actor.seat,
+          dealer: game.dealer,
+          playerCount: game.players.length,
+          stack: actor.stack,
+          bet: actor.bet,
+          pot: game.pot,
+          bigBlind: game.bigBlind,
+          legal,
+        });
+        game.act(game.turn, decision.type, decision.total);
       } else game.act(game.turn, legal.canCheck ? "check" : "fold");
     }, wait);
     room.timer.unref();
