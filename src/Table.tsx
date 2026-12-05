@@ -10,6 +10,7 @@ import {
 } from "./ui";
 import { DealFlights, useDealFlights } from "./dealing";
 import { Countdown, useExpiringNow } from "./Countdown";
+import { LedgerPanel } from "./Ledger";
 export function Table({
   room,
   deadline,
@@ -153,6 +154,14 @@ export function Table({
         <span>{connected ? "Opening the table…" : "Reconnecting…"}</span>
       </main>
     );
+  if (room.ledger?.closed)
+    return (
+      <main className="night-tv">
+        <Brand />
+        <h1>Game night finished</h1>
+        <LedgerPanel ledger={room.ledger} closed />
+      </main>
+    );
   const game = room.game;
   const ready = room.roster.filter((item) => item.connected).length;
   const seats = Array.from(
@@ -176,7 +185,12 @@ export function Table({
             {connected ? "LIVE TABLE" : "RECONNECTING"}
           </span>
           <span className="blind-pill">
-            BLINDS <b>10 / 20</b>
+            BLINDS{" "}
+            <b>
+              {room.ledger
+                ? `${Math.max(1, Math.floor(room.ledger.config.minBuyIn / 100))} / ${Math.max(2, Math.floor(room.ledger.config.minBuyIn / 50))}`
+                : "10 / 20"}
+            </b>
           </span>
           <button
             className="icon-button"
@@ -355,6 +369,11 @@ export function Table({
           ) : null}
         </div>
       </div>
+      {room.ledger && (
+        <div className="standalone-ledger-tv">
+          <LedgerPanel ledger={room.ledger} />
+        </div>
+      )}
       <aside className="join-widget">
         <div className="join-widget-head">
           <span>JOIN THIS TABLE</span>

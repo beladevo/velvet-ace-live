@@ -42,6 +42,7 @@ export interface PokerGameState {
   minRaise: number;
   shownSeat: number | null;
   muckLocked: boolean;
+  bigBlind?: number;
 }
 
 export const SMALL_BLIND = 10;
@@ -61,6 +62,7 @@ export class PokerGame {
   winners: Winner[];
   currentBet: number;
   minRaise = BIG_BLIND;
+  bigBlind = BIG_BLIND;
   shownSeat: number | null = null;
   muckLocked = false;
 
@@ -110,6 +112,7 @@ export class PokerGame {
       winners: this.winners,
       currentBet: this.currentBet,
       minRaise: this.minRaise,
+      bigBlind: this.bigBlind,
       shownSeat: this.shownSeat,
       muckLocked: this.muckLocked,
     };
@@ -188,14 +191,17 @@ export class PokerGame {
     for (let i = 0; i < 2; i++)
       for (const player of this.players)
         if (!player.folded) player.cards.push(this.deck.pop()!);
-    this.commit(this.players[sb], SMALL_BLIND);
-    this.commit(this.players[bb], BIG_BLIND);
+    this.commit(this.players[sb], Math.max(1, Math.floor(this.bigBlind / 2)));
+    this.commit(this.players[bb], this.bigBlind);
     this.players[sb].lastAction = "SMALL BLIND";
     this.players[bb].lastAction = "BIG BLIND";
     this.currentBet = Math.max(this.players[sb].bet, this.players[bb].bet);
-    this.minRaise = BIG_BLIND;
+    this.minRaise = this.bigBlind;
     this.turn = this.findSeat(bb, (player) => this.active(player));
-    this.log(`Hand ${this.hand} · blinds 10 / 20`, "system");
+    this.log(
+      `Hand ${this.hand} · blinds ${Math.max(1, Math.floor(this.bigBlind / 2))} / ${this.bigBlind}`,
+      "system",
+    );
     this.resolveAutomatic();
     this.emit();
     return true;
@@ -301,7 +307,7 @@ export class PokerGame {
       if (!player.folded) player.lastAction = "";
     }
     this.currentBet = 0;
-    this.minRaise = BIG_BLIND;
+    this.minRaise = this.bigBlind;
     this.deck.pop();
     if (this.phase === "preflop") {
       this.board.push(this.deck.pop()!, this.deck.pop()!, this.deck.pop()!);

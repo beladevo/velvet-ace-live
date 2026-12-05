@@ -92,6 +92,119 @@ try {
   assert.deepEqual(await nightReconnect.emitWithAck("night:display", { ids: ["poker"] }), { ok: true });
   assert.ok((await nightBob.emitWithAck("night:display", { ids: ["poker"] })).error);
   assert.ok((await nightReconnect.emitWithAck("host:end-night", {})).error);
+  // Phase 2: enable → buy in → play → top up → settle on the TV.
+  const ledgerResponse = await fetch(`${base}/api/nights`, { method: "POST" });
+  const ledgerNight = await ledgerResponse.json();
+  const ledgerHost = await connect("ledger-host");
+  const ledgerKey = new URL(ledgerNight.tableUrl).searchParams.get("key");
+  assert.deepEqual(
+    await ledgerHost.emitWithAck("host:watch", {
+      code: ledgerNight.code,
+      key: ledgerKey,
+    }),
+    { ok: true },
+  );
+  const ledgerA = await connect("ledger-a");
+  const ledgerB = await connect("ledger-b");
+  assert.equal(
+    (
+      await ledgerA.emitWithAck("player:join", {
+        code: ledgerNight.code,
+        name: "Avi",
+      })
+    ).ok,
+    true,
+  );
+  assert.equal(
+    (
+      await ledgerB.emitWithAck("player:join", {
+        code: ledgerNight.code,
+        name: "Dana",
+      })
+    ).ok,
+    true,
+  );
+  assert.deepEqual(
+    await ledgerHost.emitWithAck("host:ledger:configure", {
+      enabled: true,
+      minBuyIn: 500,
+      maxBuyIn: 3000,
+      value: { chips: 100, amount: 10, currency: "₪" },
+      approvalRequired: false,
+    }),
+    { ok: true },
+  );
+  assert.deepEqual(
+    await ledgerA.emitWithAck("night:poker:join", { buyIn: 1000 }),
+    { ok: true },
+  );
+  assert.deepEqual(
+    await ledgerB.emitWithAck("night:poker:join", { buyIn: 1000 }),
+    { ok: true },
+  );
+  await waitFor(
+    () => state.get("ledger-host")?.game?.phase === "preflop",
+    "ledger hand",
+  );
+  assert.equal(state.get("ledger-host").ledger.rows.length, 2);
+  assert.ok(
+    state.get("ledger-host").game.players.every((p) => p.cards === null),
+  );
+  assert.deepEqual(
+    await ledgerA.emitWithAck("player:ledger:top-up", {
+      amount: 500,
+      kind: "top-up",
+    }),
+    { ok: true },
+  );
+  assert.equal(
+    state.get("ledger-host").ledger.rows.find((r) => r.name === "Avi").boughtIn,
+    1000,
+  );
+  const actor =
+    state.get("ledger-host").game.players[state.get("ledger-host").game.turn];
+  const actorSocket =
+    actor.id === state.get("ledger-a").playerId ? ledgerA : ledgerB;
+  assert.deepEqual(
+    await actorSocket.emitWithAck("player:action", { type: "fold" }),
+    { ok: true },
+  );
+  await waitFor(
+    () => state.get("ledger-host")?.game?.phase === "showdown",
+    "ledger showdown",
+  );
+  assert.deepEqual(await ledgerHost.emitWithAck("host:deal", {}), { ok: true });
+  await waitFor(
+    () =>
+      state.get("ledger-host")?.ledger?.rows.find((r) => r.name === "Avi")
+        ?.boughtIn === 1500,
+    "top-up credited next hand",
+  );
+  const actor2 =
+    state.get("ledger-host").game.players[state.get("ledger-host").game.turn];
+  const actorSocket2 =
+    actor2.id === state.get("ledger-a").playerId ? ledgerA : ledgerB;
+  assert.deepEqual(
+    await actorSocket2.emitWithAck("player:action", { type: "fold" }),
+    { ok: true },
+  );
+  await waitFor(
+    () => state.get("ledger-host")?.game?.phase === "showdown",
+    "final ledger hand",
+  );
+  assert.deepEqual(await ledgerHost.emitWithAck("host:ledger:close", {}), {
+    ok: true,
+  });
+  await waitFor(
+    () => state.get("ledger-host")?.ledger?.closed === true,
+    "closed night ledger",
+  );
+  assert.equal(
+    state
+      .get("ledger-host")
+      .ledger.rows.reduce((sum, row) => sum + row.netChips, 0),
+    0,
+  );
   const quickOne = await connect("quick-one");
   const firstQuick = await quickOne.emitWithAck("player:quick-join", {
     name: "Quick One",

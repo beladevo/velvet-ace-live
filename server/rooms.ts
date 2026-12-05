@@ -8,6 +8,8 @@ import type {
   SocialEvent,
   SocialKind,
   BoardKind,
+  LedgerConfig,
+  LedgerView,
 } from "../shared/types.js";
 import {
   newBoard,
@@ -26,6 +28,12 @@ import {
   type SavedRoom,
 } from "./persistence.js";
 import { createFlopInsight, insightKey } from "./insight.js";
+import {
+  assertConserved,
+  moneyMinor,
+  settle,
+  type LedgerState,
+} from "./ledger.js";
 
 interface RosterPlayer {
   id: string;
@@ -61,6 +69,7 @@ interface Room {
   heldStacks: Record<string, number>;
   hostPlayerId: string | null;
   nightEnded: boolean;
+  ledger: LedgerState | null;
   roster: RosterPlayer[];
   sockets: Map<string, Socket>;
   game: PokerGame | null;
@@ -147,6 +156,7 @@ export class RoomManager {
         heldStacks: saved.heldStacks ?? {},
         hostPlayerId: saved.hostPlayerId ?? null,
         nightEnded: saved.nightEnded ?? false,
+        ledger: saved.ledger ?? null,
         roster: saved.roster.map((player) => ({
           ...player,
           connected: player.bot === true,
@@ -187,6 +197,7 @@ export class RoomManager {
       heldStacks: room.heldStacks,
       hostPlayerId: room.hostPlayerId,
       nightEnded: room.nightEnded,
+      ledger: room.ledger,
       createdAt: room.createdAt,
       lastActiveAt: room.lastActiveAt,
       roster: room.roster.map(
@@ -307,6 +318,7 @@ export class RoomManager {
       heldStacks: {},
       hostPlayerId: null,
       nightEnded: false,
+      ledger: null,
       roster: [],
       sockets: new Map(),
       game: null,
@@ -386,10 +398,195 @@ export class RoomManager {
       !["waiting", "showdown", "gameover"].includes(room.game.phase)
     )
       return { error: "Finish the current poker hand first." };
+    return room.ledger?.config.enabled
+      ? this.closeLedger(socket)
+      : this.closeNight(room);
+  }
+
+  private closeNight(room: Room) {
     room.nightEnded = true;
     room.config.paused = true;
     this.send(room);
     return { ok: true };
+  }
+
+  configureLedger(socket: Socket, input: LedgerConfig) {
+    const room = this.get(socket.data.roomId);
+    if (
+      !room ||
+      room.quickPlay ||
+      !this.isHost(socket, room) ||
+      room.nightEnded
+    )
+      return { error: "Only the private table host can set Track buy-ins." };
+    if (
+      !input ||
+      typeof input.enabled !== "boolean" ||
+      !Number.isSafeInteger(input.minBuyIn) ||
+      !Number.isSafeInteger(input.maxBuyIn) ||
+      input.minBuyIn < 100 ||
+      input.minBuyIn % 50 !== 0 ||
+      input.maxBuyIn < input.minBuyIn ||
+      input.maxBuyIn > 100_000 ||
+      typeof input.approvalRequired !== "boolean" ||
+      (input.value !== null &&
+        (!input.value ||
+          !Number.isSafeInteger(input.value.chips) ||
+          input.value.chips <= 0 ||
+          !Number.isFinite(input.value.amount) ||
+          input.value.amount <= 0 ||
+          input.value.amount > 100_000 ||
+          typeof input.value.currency !== "string" ||
+          !input.value.currency.trim() ||
+          input.value.currency.length > 12))
+    )
+      return {
+        error: "Choose valid chip limits and an optional reference value.",
+      };
+    const previous = room.ledger;
+    if (
+      previous &&
+      Object.keys(previous.accounts).length &&
+      (input.enabled !== previous.config.enabled ||
+        input.minBuyIn !== previous.config.minBuyIn ||
+        input.maxBuyIn !== previous.config.maxBuyIn ||
+        JSON.stringify(input.value) !== JSON.stringify(previous.config.value))
+    )
+      return {
+        error: "Chip limits and reference value lock after the first buy-in.",
+      };
+    if (input.enabled && !previous && room.game?.hand)
+      return { error: "Enable Track buy-ins before the first hand." };
+    room.ledger = previous
+      ? { ...previous, config: input }
+      : { config: input, accounts: {}, requests: [], closed: false };
+    this.send(room);
+    return { ok: true };
+  }
+
+  requestLedgerChips(socket: Socket, kind: unknown, amount: unknown) {
+    const room = this.get(socket.data.roomId);
+    const id = socket.data.playerId as string | undefined;
+    const ledger = room?.ledger;
+    const account = id ? ledger?.accounts[id] : undefined;
+    if (
+      !room ||
+      !ledger?.config.enabled ||
+      ledger.closed ||
+      room.nightEnded ||
+      socket.data.role !== "player" ||
+      !id ||
+      !account ||
+      account.finalStack !== null
+    )
+      return { error: "Join the tracked poker table first." };
+    const stack = this.ledgerStack(room, id);
+    if (kind !== "top-up" && kind !== "rebuy")
+      return { error: "Choose Top up or Rebuy." };
+    if (kind === "rebuy" && stack !== 0)
+      return { error: "Rebuy is available after busting." };
+    if (kind === "top-up" && stack === 0)
+      return { error: "Choose Rebuy after busting." };
+    const committed =
+      room.game?.players.find((player) => player.id === id)?.contributed ?? 0;
+    if (
+      !Number.isSafeInteger(amount) ||
+      Number(amount) <= 0 ||
+      (kind === "rebuy" && Number(amount) < ledger.config.minBuyIn) ||
+      stack + committed + Number(amount) > ledger.config.maxBuyIn
+    )
+      return { error: "The amount is outside the chip limits." };
+    if (ledger.requests.some((request) => request.playerId === id))
+      return { error: "A chip request is already pending." };
+    ledger.requests.push({
+      id: randomUUID(),
+      playerId: id,
+      kind,
+      amount: Number(amount),
+      status: ledger.config.approvalRequired ? "pending" : "approved",
+    });
+    this.send(room);
+    return { ok: true };
+  }
+
+  approveLedger(socket: Socket, requestId: unknown, approve: boolean) {
+    const room = this.get(socket.data.roomId);
+    const ledger = room?.ledger;
+    if (!room || !ledger || ledger.closed || !this.isHost(socket, room))
+      return { error: "Only the host can review chip requests." };
+    const request = ledger.requests.find(
+      (item) => item.id === requestId && item.status === "pending",
+    );
+    if (!request) return { error: "Request not found." };
+    if (approve) request.status = "approved";
+    else ledger.requests = ledger.requests.filter((item) => item !== request);
+    this.send(room);
+    return { ok: true };
+  }
+
+  finishLedgerPlayer(socket: Socket, targetId?: unknown) {
+    const room = this.get(socket.data.roomId);
+    const ledger = room?.ledger;
+    const own = socket.data.playerId as string | undefined;
+    const id = typeof targetId === "string" ? targetId : own;
+    if (
+      !room ||
+      !ledger?.config.enabled ||
+      ledger.closed ||
+      !id ||
+      (id !== own && !this.isHost(socket, room))
+    )
+      return { error: "You cannot finish this player." };
+    if (
+      room.game &&
+      !["waiting", "showdown", "gameover"].includes(room.game.phase)
+    )
+      return { error: "Finish with chips between hands." };
+    const account = ledger.accounts[id];
+    if (!account || account.finalStack !== null)
+      return { error: "This player has already finished." };
+    if (id !== own && room.roster.find((person) => person.id === id)?.connected)
+      return { error: "Host can finish an absent player." };
+    account.finalStack = this.ledgerStack(room, id);
+    delete room.heldStacks[id];
+    const player = room.game?.players.find((item) => item.id === id);
+    if (player) player.stack = 0;
+    room.pokerPlayers = room.pokerPlayers.filter((playerId) => playerId !== id);
+    ledger.requests = ledger.requests.filter(
+      (request) => request.playerId !== id,
+    );
+    this.send(room);
+    return { ok: true };
+  }
+
+  closeLedger(socket: Socket) {
+    const room = this.get(socket.data.roomId);
+    const ledger = room?.ledger;
+    if (!room || !ledger?.config.enabled || !this.isHost(socket, room))
+      return { error: "Only the host can end the night." };
+    if (ledger.closed) return { error: "The night is already finished." };
+    if (
+      room.game &&
+      !["waiting", "showdown", "gameover"].includes(room.game.phase)
+    )
+      return { error: "Finish the current poker hand first." };
+    for (const id of Object.keys(ledger.accounts)) {
+      const account = ledger.accounts[id];
+      if (account.finalStack === null)
+        account.finalStack = this.ledgerStack(room, id);
+    }
+    ledger.requests = [];
+    ledger.closed = true;
+    return this.closeNight(room);
+  }
+
+  private ledgerStack(room: Room, id: string): number {
+    return (
+      room.ledger?.accounts[id]?.finalStack ??
+      room.heldStacks[id] ??
+      room.game?.players.find((player) => player.id === id)?.stack ??
+      0
+    );
   }
 
   joinPlayer(
@@ -398,9 +595,19 @@ export class RoomManager {
     name: unknown,
     existingToken?: unknown,
     avatar?: unknown,
+    buyIn?: unknown,
   ) {
     const room = this.get(id);
     if (!room) return { error: "Table not found. Check the code on the TV." };
+    if (
+      !room.gameNight &&
+      room.ledger?.config.enabled &&
+      buyIn !== undefined &&
+      (!Number.isSafeInteger(buyIn) ||
+        Number(buyIn) < room.ledger.config.minBuyIn ||
+        Number(buyIn) > room.ledger.config.maxBuyIn)
+    )
+      return { error: "Choose a buy-in within the chip limits." };
     const ip = clientIp(
       socket.handshake?.headers ?? {},
       socket.handshake?.address,
@@ -420,6 +627,8 @@ export class RoomManager {
         : undefined;
     let newToken: string | null = null;
     if (!player) {
+      if (room.nightEnded || room.ledger?.closed)
+        return { error: "This night is finished." };
       if (room.config.locked)
         return { error: "This table is locked to new guests." };
       if (room.roster.length >= (room.gameNight ? 16 : 6))
@@ -454,6 +663,15 @@ export class RoomManager {
     ).slice(0, 200);
     player.lastSeenAt = Date.now();
     this.attach(socket, room, "player", player.id);
+    if (
+      !room.gameNight &&
+      room.ledger?.config.enabled &&
+      buyIn !== undefined &&
+      !room.ledger.accounts[player.id]
+    ) {
+      const result = this.joinPoker(socket, buyIn);
+      if ("error" in result) return result;
+    }
     this.send(room);
     return {
       ok: true,
@@ -572,13 +790,23 @@ export class RoomManager {
   private deal(room: Room, fresh = false) {
     if (room.nightEnded) return { error: "This game night has ended." };
     if (room.config.paused) return { error: "This table is paused." };
+    if (fresh && room.ledger?.config.enabled)
+      return { error: "Tracked chips cannot be reset." };
+    const ledger = room.ledger?.config.enabled ? room.ledger : null;
     const ready = room.roster.filter(
       (player) =>
         player.connected &&
-        (!room.gameNight || room.pokerPlayers.includes(player.id)),
+        (!room.gameNight || room.pokerPlayers.includes(player.id)) &&
+        (!ledger ||
+          (ledger.accounts[player.id] &&
+            ledger.accounts[player.id].finalStack === null)),
     );
     if (ready.length < 2)
-      return { error: "At least two connected players are needed." };
+      return {
+        error: ledger
+          ? "Waiting for a rebuy."
+          : "At least two connected players are needed.",
+      };
     if (
       room.game &&
       !fresh &&
@@ -586,6 +814,20 @@ export class RoomManager {
     )
       return { error: "A hand is already in progress." };
     const previous = room.game;
+    if (
+      ledger &&
+      ready.filter(
+        (player) =>
+          this.ledgerStack(room, player.id) > 0 ||
+          ledger.requests.some(
+            (request) =>
+              request.playerId === player.id && request.status === "approved",
+          ),
+      ).length < 2
+    ) {
+      this.send(room);
+      return { error: "Waiting for a rebuy." };
+    }
     const previousIds = previous?.players.map((player) => player.id) ?? [];
     const readyIds = ready.map((player) => player.id);
     const seatsChanged =
@@ -607,7 +849,7 @@ export class RoomManager {
             ? room.config.startingStack
             : (stacks.get(player.id) ??
               room.heldStacks[player.id] ??
-              room.config.startingStack),
+              (ledger ? 0 : room.config.startingStack)),
         })),
         () => this.send(room),
       );
@@ -618,8 +860,50 @@ export class RoomManager {
         room.game.dealer = ready.findIndex((player) => player.id === dealerId);
       }
     }
+    for (const player of ready) {
+      if (room.heldStacks[player.id] === undefined) continue;
+      const seat = room.game?.players.find((item) => item.id === player.id);
+      if (seat) {
+        seat.stack = room.heldStacks[player.id];
+        delete room.heldStacks[player.id];
+      }
+    }
+    if (ledger) {
+      const game = room.game!;
+      const consumed = new Set<string>();
+      for (const request of ledger.requests.filter(
+        (item) => item.status === "approved",
+      )) {
+        const player = game.players.find(
+          (item) => item.id === request.playerId,
+        );
+        const account = ledger.accounts[request.playerId];
+        if (!player) continue;
+        if (
+          !account ||
+          account.finalStack !== null ||
+          player.stack + request.amount > ledger.config.maxBuyIn
+        ) {
+          consumed.add(request.id);
+          continue;
+        }
+        player.stack += request.amount;
+        account.boughtIn += request.amount;
+        if (request.kind === "rebuy") account.rebuys++;
+        consumed.add(request.id);
+      }
+      ledger.requests = ledger.requests.filter(
+        (item) => !consumed.has(item.id),
+      );
+      game.bigBlind = ledger.config.minBuyIn / 50;
+    }
     if (!room.game?.startHand())
-      return { error: "This table has a winner. Start a new game." };
+      return {
+        error: ledger
+          ? "Waiting for a rebuy."
+          : "This table has a winner. Start a new game.",
+      };
+    if (ledger) this.checkLedger(room);
     this.save(room);
     this.send(room);
     return { ok: true };
@@ -717,14 +1001,25 @@ export class RoomManager {
     return { ok: true };
   }
 
-  joinPoker(socket: Socket) {
+  joinPoker(socket: Socket, buyIn?: unknown) {
     const room = this.get(socket.data.roomId);
     const id = socket.data.playerId as string | undefined;
-    if (!room?.gameNight || socket.data.role !== "player" || !id)
-      return { error: "Join a game night first." };
+    if (
+      !room ||
+      socket.data.role !== "player" ||
+      !id ||
+      (!room.gameNight && !room.ledger?.config.enabled)
+    )
+      return { error: "Join a private poker table first." };
     if (room.nightEnded) return { error: "This game night has ended." };
-    if (room.pokerPlayers.includes(id)) return { ok: true };
-    if (room.pokerPlayers.length >= 6)
+    if (room.ledger?.closed) return { error: "This night is finished." };
+    if (
+      room.ledger?.accounts[id]?.finalStack !== null &&
+      room.ledger?.accounts[id]?.finalStack !== undefined
+    )
+      return { error: "This player has finished." };
+    if (room.gameNight && room.pokerPlayers.includes(id)) return { ok: true };
+    if (room.gameNight && room.pokerPlayers.length >= 6)
       return { error: "The poker table is full." };
     if (
       room.boards.some(
@@ -737,7 +1032,22 @@ export class RoomManager {
       !["waiting", "showdown", "gameover"].includes(room.game.phase)
     )
       return { error: "Join poker between hands." };
-    room.pokerPlayers.push(id);
+    const ledger = room.ledger?.config.enabled ? room.ledger : null;
+    if (ledger && !ledger.accounts[id]) {
+      if (
+        !Number.isSafeInteger(buyIn) ||
+        Number(buyIn) < ledger.config.minBuyIn ||
+        Number(buyIn) > ledger.config.maxBuyIn
+      )
+        return { error: "Choose a buy-in within the chip limits." };
+      ledger.accounts[id] = {
+        boughtIn: Number(buyIn),
+        rebuys: 0,
+        finalStack: null,
+      };
+      room.heldStacks[id] = Number(buyIn);
+    }
+    if (room.gameNight) room.pokerPlayers.push(id);
     this.send(room);
     return { ok: true };
   }
@@ -995,10 +1305,12 @@ export class RoomManager {
   }
 
   send(room: Room): void {
+    this.checkLedger(room);
     this.save(room);
     this.scheduleTurn(room);
     this.scheduleAutoDeal(room);
     const game = room.game;
+    const ledgerView = this.ledgerView(room);
     const roster = room.roster.map(
       ({ id, name, connected, seat, avatar, bot }) => ({
         id,
@@ -1045,9 +1357,116 @@ export class RoomManager {
         display: room.gameNight ? room.display : undefined,
         isHost: socket.data.role === "player" && viewerId === room.hostPlayerId,
         nightEnded: room.gameNight ? room.nightEnded : undefined,
+        ledger: ledgerView,
       };
       socket.emit("room:state", view);
     }
+  }
+
+  private checkLedger(room: Room): void {
+    const ledger = room.ledger;
+    if (!ledger?.config.enabled) return;
+    const game = room.game;
+    const inHand =
+      !!game && !["waiting", "showdown", "gameover"].includes(game.phase);
+    assertConserved({
+      boughtIn: Object.values(ledger.accounts).map(
+        (account) => account.boughtIn,
+      ),
+      activeStacks: (game?.players ?? [])
+        .filter(
+          (player) =>
+            room.heldStacks[player.id] === undefined &&
+            ledger.accounts[player.id]?.finalStack === null,
+        )
+        .map((player) => player.stack),
+      parkedStacks: Object.entries(room.heldStacks)
+        .filter(([id]) => ledger.accounts[id]?.finalStack === null)
+        .map(([, stack]) => stack),
+      finalStacks: Object.values(ledger.accounts).flatMap((account) =>
+        account.finalStack === null ? [] : [account.finalStack],
+      ),
+      pot: game?.pot ?? 0,
+      inHand,
+    });
+  }
+
+  private ledgerView(room: Room): LedgerView | undefined {
+    const ledger = room.ledger;
+    if (!ledger?.config.enabled) return undefined;
+    const game = room.game;
+    const inHand =
+      !!game && !["waiting", "showdown", "gameover"].includes(game.phase);
+    const rows = Object.entries(ledger.accounts).map(([id, account]) => {
+      const player = game?.players.find((item) => item.id === id);
+      const stack = this.ledgerStack(room, id);
+      return {
+        id,
+        name: room.roster.find((item) => item.id === id)?.name ?? "Player",
+        boughtIn: account.boughtIn,
+        stack,
+        netChips: stack - account.boughtIn,
+        moneyMinor: ledger.config.value
+          ? moneyMinor(stack - account.boughtIn, ledger.config.value)
+          : null,
+        rebuys: account.rebuys,
+        final: account.finalStack !== null,
+        settlementStack: stack + (inHand ? (player?.contributed ?? 0) : 0),
+      };
+    });
+    const transfers = settle(
+      rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        boughtIn: row.boughtIn,
+        stack: row.settlementStack,
+      })),
+      ledger.config.value,
+    );
+    if (ledger.config.value && !inHand) {
+      const rounded = new Map<string, number>();
+      for (const transfer of transfers) {
+        rounded.set(
+          transfer.from,
+          (rounded.get(transfer.from) ?? 0) - (transfer.moneyMinor ?? 0),
+        );
+        rounded.set(
+          transfer.to,
+          (rounded.get(transfer.to) ?? 0) + (transfer.moneyMinor ?? 0),
+        );
+      }
+      for (const row of rows) row.moneyMinor = rounded.get(row.id) ?? 0;
+    }
+    return {
+      config: ledger.config,
+      rows: rows.map(({ settlementStack: _ignored, ...row }) => row),
+      transfers,
+      requests: ledger.requests.map((request) => ({
+        ...request,
+        name:
+          room.roster.find((item) => item.id === request.playerId)?.name ??
+          "Player",
+      })),
+      closed: ledger.closed,
+      status:
+        !ledger.closed &&
+        game &&
+        !inHand &&
+        rows.filter(
+          (row) =>
+            !row.final &&
+            row.stack > 0 &&
+            room.roster.some(
+              (player) => player.id === row.id && player.connected,
+            ),
+        ).length < 2
+          ? "Waiting for a rebuy"
+          : null,
+      note:
+        inHand && game.pot > 0
+          ? "Current bets are returned for this estimate; the pot settles after the hand."
+          : null,
+    };
   }
 
   private scheduleAutoDeal(room: Room): void {
@@ -1056,13 +1475,19 @@ export class RoomManager {
     const ready = room.roster.filter(
       (player) =>
         player.connected &&
-        (!room.gameNight || room.pokerPlayers.includes(player.id)),
+        (!room.gameNight || room.pokerPlayers.includes(player.id)) &&
+        (!room.ledger?.config.enabled ||
+          room.ledger.accounts[player.id]?.finalStack === null),
     );
     const eligible = ready.filter(
       (player) =>
         (game?.players.find((item) => item.id === player.id)?.stack ??
           room.heldStacks[player.id] ??
-          room.config.startingStack) > 0,
+          (room.ledger?.config.enabled ? 0 : room.config.startingStack)) > 0 ||
+        !!room.ledger?.requests.some(
+          (request) =>
+            request.playerId === player.id && request.status === "approved",
+        ),
     ).length;
     const canDeal =
       room.config.autoDeal &&

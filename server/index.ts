@@ -178,13 +178,34 @@ io.on("connection", (socket) => {
   socket.on("host:end-night", (_payload = {}, ack = () => {}) =>
     ack(rooms.endNight(socket)),
   );
+  socket.on("host:ledger:configure", (config = {}, ack = () => {}) =>
+    ack(rooms.configureLedger(socket, config)),
+  );
+  socket.on("player:ledger:top-up", ({ kind, amount } = {}, ack = () => {}) =>
+    ack(rooms.requestLedgerChips(socket, kind, amount)),
+  );
+  socket.on("host:ledger:approve", ({ id } = {}, ack = () => {}) =>
+    ack(rooms.approveLedger(socket, id, true)),
+  );
+  socket.on("host:ledger:decline", ({ id } = {}, ack = () => {}) =>
+    ack(rooms.approveLedger(socket, id, false)),
+  );
+  socket.on("player:ledger:finish", (_payload = {}, ack = () => {}) =>
+    ack(rooms.finishLedgerPlayer(socket)),
+  );
+  socket.on("host:ledger:finish", ({ playerId } = {}, ack = () => {}) =>
+    ack(rooms.finishLedgerPlayer(socket, playerId)),
+  );
+  socket.on("host:ledger:close", (_payload = {}, ack = () => {}) =>
+    ack(rooms.closeLedger(socket)),
+  );
   socket.on(
     "player:join",
-    ({ code, name, token, avatar } = {}, ack = () => {}) => {
+    ({ code, name, token, avatar, buyIn } = {}, ack = () => {}) => {
       const ip = clientIp(socket.handshake.headers, socket.handshake.address);
       if (!allowed(`join:${ip}`, 60, 10 * 60_000))
         return ack({ error: "Too many join attempts. Try later." });
-      ack(rooms.joinPlayer(socket, code, name, token, avatar));
+      ack(rooms.joinPlayer(socket, code, name, token, avatar, buyIn));
     },
   );
   socket.on("player:quick-join", ({ name, avatar } = {}, ack = () => {}) => {
@@ -208,8 +229,8 @@ io.on("connection", (socket) => {
   socket.on("player:action", ({ type, total } = {}, ack = () => {}) =>
     ack(rooms.act(socket, type, total)),
   );
-  socket.on("night:poker:join", (_payload = {}, ack = () => {}) =>
-    ack(rooms.joinPoker(socket)),
+  socket.on("night:poker:join", ({ buyIn } = {}, ack = () => {}) =>
+    ack(rooms.joinPoker(socket, buyIn)),
   );
   socket.on("night:poker:leave", (_payload = {}, ack = () => {}) =>
     ack(rooms.leavePoker(socket)),

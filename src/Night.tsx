@@ -2,6 +2,12 @@ import { useState } from "react";
 import type { BoardSessionView, RoomView } from "../shared/types";
 import { Board, Brand } from "./ui";
 import { Player } from "./Player";
+import {
+  BuyInChoice,
+  LedgerHostControls,
+  LedgerPanel,
+  LedgerPhone,
+} from "./Ledger";
 
 const title = (kind: BoardSessionView["kind"]) =>
   kind === "checkers" ? "דמקה · Checkers" : "שש־בש · Backgammon";
@@ -220,6 +226,7 @@ function HostControls({
     <details className="night-host-controls">
       <summary>Host controls</summary>
       <div>
+        <LedgerHostControls room={room} emit={emit} />
         <strong>Show on TV</strong>
         {options.map((option) => (
           <label key={option.id}>
@@ -278,7 +285,7 @@ export function NightPlayer({
       <main className="night-screen">
         <Brand />
         <h1>Game night finished</h1>
-        <p>Thanks for playing.</p>
+        {room.ledger && <LedgerPanel ledger={room.ledger} closed />}
       </main>
     );
   if (inPoker)
@@ -298,6 +305,7 @@ export function NightPlayer({
           onLeave={() => emit("night:poker:leave", {})}
         />
         <HostControls room={room} emit={emit} />
+        <LedgerPhone room={room} emit={emit} />
       </>
     );
   return (
@@ -346,12 +354,16 @@ export function NightPlayer({
             <article>
               <h2>♠ Poker</h2>
               <p>{room.pokerPlayers?.length ?? 0} / 6 seated</p>
-              <button
-                type="button"
-                onClick={() => emit("night:poker:join", {})}
-              >
-                Take a seat
-              </button>
+              {room.ledger ? (
+                <BuyInChoice room={room} emit={emit} />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => emit("night:poker:join", {})}
+                >
+                  Take a seat
+                </button>
+              )}
             </article>
             <article>
               <h2>◉ דמקה</h2>
@@ -376,6 +388,7 @@ export function NightPlayer({
               </button>
             </article>
           </section>
+          <LedgerPhone room={room} emit={emit} />
           <h2>Open games</h2>
           <div className="night-open-games">
             {room.boards
@@ -425,6 +438,7 @@ export function NightTV({
       <main className="night-tv">
         <Brand />
         <h1>Game night finished</h1>
+        {room.ledger && <LedgerPanel ledger={room.ledger} closed />}
       </main>
     );
   const display = room.display ?? ["poker"];
@@ -463,6 +477,7 @@ export function NightTV({
           ) : null,
         )}
       </div>
+      {room.ledger && <LedgerPanel ledger={room.ledger} />}
       <aside className="night-tv-join">
         <img
           src={`/api/rooms/${room.code}/qr.svg`}

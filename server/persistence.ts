@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import pg from "pg";
 import type { PokerGameState } from "./game.js";
 import type { BoardSession } from "./board-games.js";
+import type { LedgerState } from "./ledger.js";
 
 export const secretHash = (value: string): string =>
   createHash("sha256").update(value).digest("hex");
@@ -20,6 +21,7 @@ export interface SavedRoom {
   heldStacks?: Record<string, number>;
   hostPlayerId?: string | null;
   nightEnded?: boolean;
+  ledger?: LedgerState | null;
   roster: {
     id: string;
     tokenHash: string;

@@ -7,6 +7,7 @@ import { Join } from "./Join";
 import { Player } from "./Player";
 import { Table } from "./Table";
 import { NightPlayer, NightTV } from "./Night";
+import { LedgerHostControls, LedgerPhone, LedgerPanel } from "./Ledger";
 import { playSound } from "./sound";
 import "./styles.scss";
 import "./night.scss";
@@ -216,22 +217,44 @@ function App() {
             emit={emit}
           />
         ) : (
-          <Player
-            room={room}
-            deadline={deadline}
-            connected={connected}
-            onAction={(type, total) => emit("player:action", { type, total })}
-            onAvatarChange={(choice) =>
-              emit("player:avatar", { avatar: choice })
-            }
-            onSocial={(kind, content) =>
-              emit("player:social", { kind, content })
-            }
-            onShow={() => emit("player:show", {})}
-            onMuck={() => emit("player:muck", {})}
-            sound={sound}
-            toggleSound={toggleSound}
-          />
+          <>
+            {room.ledger?.closed ? (
+              <main className="night-screen">
+                <h1>Game night finished</h1>
+                <LedgerPanel ledger={room.ledger} closed />
+              </main>
+            ) : (
+              <Player
+                room={room}
+                deadline={deadline}
+                connected={connected}
+                onAction={(type, total) =>
+                  emit("player:action", { type, total })
+                }
+                onAvatarChange={(choice) =>
+                  emit("player:avatar", { avatar: choice })
+                }
+                onSocial={(kind, content) =>
+                  emit("player:social", { kind, content })
+                }
+                onShow={() => emit("player:show", {})}
+                onMuck={() => emit("player:muck", {})}
+                sound={sound}
+                toggleSound={toggleSound}
+              />
+            )}
+            {!room.ledger?.closed && (
+              <>
+                <LedgerPhone room={room} emit={emit} openForJoin />
+                {room.isHost && (
+                  <details className="standalone-host-controls">
+                    <summary>Host controls</summary>
+                    <LedgerHostControls room={room} emit={emit} />
+                  </details>
+                )}
+              </>
+            )}
+          </>
         )
       ) : (
         <Join

@@ -40,6 +40,8 @@ export function Player({
 }) {
   const game = room.game;
   const me = game?.players.find((item) => item.id === room.playerId);
+  const displayStack = (id: string) =>
+    room.ledger?.rows.find((row) => row.id === id)?.stack ?? room.startingStack;
   const legal = game?.legal;
   const [raise, setRaise] = useState(0);
   const [peeking, setPeeking] = useState(false);
@@ -237,7 +239,12 @@ export function Player({
       )}
       <div className="player-status">
         <span>{connected ? "● CONNECTED" : "○ RECONNECTING"}</span>
-        <span>NO LIMIT HOLD’EM · 10 / 20</span>
+        <span>
+          NO LIMIT HOLD’EM ·{" "}
+          {room.ledger
+            ? `${Math.max(1, Math.floor(room.ledger.config.minBuyIn / 100))} / ${Math.max(2, Math.floor(room.ledger.config.minBuyIn / 50))}`
+            : "10 / 20"}
+        </span>
       </div>
       <details className="player-invite">
         <summary>
@@ -315,7 +322,9 @@ export function Player({
                 name={player.name}
               />
               <ChipStack
-                stack={"stack" in player ? player.stack : room.startingStack}
+                stack={
+                  "stack" in player ? player.stack : displayStack(player.id)
+                }
                 startingStack={room.startingStack}
               />
               <strong>
@@ -325,7 +334,10 @@ export function Player({
                   : ""}
               </strong>
               <span>
-                ◉ {money("stack" in player ? player.stack : room.startingStack)}
+                ◉{" "}
+                {money(
+                  "stack" in player ? player.stack : displayStack(player.id),
+                )}
               </span>
               {game &&
               !["waiting", "gameover"].includes(game.phase) &&
@@ -394,7 +406,7 @@ export function Player({
         <div className="my-meta">
           <Avatar avatar={myAvatar} name={me?.name ?? "You"} />
           <ChipStack
-            stack={me?.stack ?? room.startingStack}
+            stack={me?.stack ?? displayStack(room.playerId ?? "")}
             startingStack={room.startingStack}
           />
           <div>
@@ -406,7 +418,9 @@ export function Player({
           </div>
           <div>
             <span>YOUR STACK</span>
-            <strong>◉ {money(me?.stack ?? room.startingStack)}</strong>
+            <strong>
+              ◉ {money(me?.stack ?? displayStack(room.playerId ?? ""))}
+            </strong>
           </div>
         </div>
         <button

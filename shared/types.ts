@@ -94,6 +94,52 @@ export interface RoomView {
   display?: string[];
   isHost?: boolean;
   nightEnded?: boolean;
+  ledger?: LedgerView;
+}
+export interface LedgerValue {
+  chips: number;
+  amount: number;
+  currency: string;
+}
+export interface LedgerConfig {
+  enabled: boolean;
+  minBuyIn: number;
+  maxBuyIn: number;
+  value: LedgerValue | null;
+  approvalRequired: boolean;
+}
+export interface LedgerRow {
+  id: string;
+  name: string;
+  boughtIn: number;
+  stack: number;
+  netChips: number;
+  moneyMinor: number | null;
+  rebuys: number;
+  final: boolean;
+}
+export interface LedgerTransfer {
+  from: string;
+  to: string;
+  chips: number;
+  moneyMinor: number | null;
+}
+export interface LedgerRequestView {
+  id: string;
+  playerId: string;
+  name: string;
+  kind: "top-up" | "rebuy";
+  amount: number;
+  status: "pending" | "approved";
+}
+export interface LedgerView {
+  config: LedgerConfig;
+  rows: LedgerRow[];
+  transfers: LedgerTransfer[];
+  requests: LedgerRequestView[];
+  closed: boolean;
+  status: string | null;
+  note: string | null;
 }
 export type Result = { ok: true } | { error: string };
 

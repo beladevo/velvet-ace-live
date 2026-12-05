@@ -16,7 +16,7 @@ This repository is a local first, real time, private game night for friends. Kee
 ## Product boundaries
 
 - Game night uses one private invite for up to 16 guests, with a 2–6 player no limit Hold’em table and two-player checkers or backgammon games. The TV can show one or two games. Standalone poker tables and quick play remain available.
-- Do not imply the app has a wallet, cash out, tournament, XP, store, persistent account or internet matchmaking until it actually does.
+- An optional host-enabled night ledger may show a reference value per chip and a settle-up list; it must not imply payment, custody or transfer of money.
 - Keep the room URL and host key private; never expose hole cards in the TV or another player's snapshot. Do not add a doubling cube, stakes, or account features by implication.
 
 ## Verification
