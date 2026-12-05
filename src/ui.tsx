@@ -342,6 +342,7 @@ export const Seat = memo(function Seat({
   bot = false,
   bubble,
   startingStack = 1500,
+  displayStack,
 }: {
   player?: SeatPlayer;
   seat: number;
@@ -350,8 +351,10 @@ export const Seat = memo(function Seat({
   bot?: boolean;
   bubble?: string;
   startingStack?: number;
+  displayStack?: number;
 }) {
   const inGame = player && "stack" in player ? player : undefined;
+  const shownStack = inGame?.stack ?? displayStack ?? startingStack;
   const isTurn = game?.turn === seat;
   const winner = game?.winners.some((item) => item.seat === seat);
   return (
@@ -383,12 +386,9 @@ export const Seat = memo(function Seat({
               {player.name}
               {bot ? " · BOT" : ""}
             </strong>
-            <span>◉ {money(inGame?.stack ?? startingStack)}</span>
+            <span>◉ {money(shownStack)}</span>
           </div>
-          <ChipStack
-            stack={inGame?.stack ?? startingStack}
-            startingStack={startingStack}
-          />
+          <ChipStack stack={shownStack} startingStack={startingStack} />
           {inGame?.bet ? (
             <span className="seat-bet">
               <i />

@@ -279,6 +279,7 @@ export function NightPlayer({
 }) {
   const id = room.playerId;
   const inPoker = !!id && !!room.pokerPlayers?.includes(id);
+  const ledgerSeat = room.ledger?.rows.find((row) => row.id === id);
   const ownBoard = room.boards?.find((board) => board.players.includes(id));
   if (room.nightEnded)
     return (
@@ -355,7 +356,23 @@ export function NightPlayer({
               <h2>♠ Poker</h2>
               <p>{room.pokerPlayers?.length ?? 0} / 6 seated</p>
               {room.ledger ? (
-                <BuyInChoice room={room} emit={emit} />
+                ledgerSeat ? (
+                  ledgerSeat.final ? (
+                    <p>
+                      Finished with {ledgerSeat.stack.toLocaleString()} chips
+                    </p>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => emit("night:poker:join", {})}
+                    >
+                      Return to poker with {ledgerSeat.stack.toLocaleString()}{" "}
+                      chips
+                    </button>
+                  )
+                ) : (
+                  <BuyInChoice room={room} emit={emit} />
+                )
               ) : (
                 <button
                   type="button"

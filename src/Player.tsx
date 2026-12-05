@@ -41,7 +41,9 @@ export function Player({
   const game = room.game;
   const me = game?.players.find((item) => item.id === room.playerId);
   const displayStack = (id: string) =>
-    room.ledger?.rows.find((row) => row.id === id)?.stack ?? room.startingStack;
+    room.ledger
+      ? (room.ledger.rows.find((row) => row.id === id)?.stack ?? 0)
+      : room.startingStack;
   const legal = game?.legal;
   const [raise, setRaise] = useState(0);
   const [peeking, setPeeking] = useState(false);

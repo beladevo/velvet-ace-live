@@ -455,7 +455,7 @@ export class RoomManager {
       return {
         error: "Chip limits and reference value lock after the first buy-in.",
       };
-    if (input.enabled && !previous && room.game?.hand)
+    if (input.enabled && !previous?.config.enabled && room.game?.hand)
       return { error: "Enable Track buy-ins before the first hand." };
     room.ledger = previous
       ? { ...previous, config: input }
@@ -550,7 +550,7 @@ export class RoomManager {
     account.finalStack = this.ledgerStack(room, id);
     delete room.heldStacks[id];
     const player = room.game?.players.find((item) => item.id === id);
-    if (player) player.stack = 0;
+    if (player) room.game!.finishStackBetweenHands(id);
     room.pokerPlayers = room.pokerPlayers.filter((playerId) => playerId !== id);
     ledger.requests = ledger.requests.filter(
       (request) => request.playerId !== id,
@@ -864,7 +864,10 @@ export class RoomManager {
       if (room.heldStacks[player.id] === undefined) continue;
       const seat = room.game?.players.find((item) => item.id === player.id);
       if (seat) {
-        seat.stack = room.heldStacks[player.id];
+        room.game!.restoreStackBetweenHands(
+          player.id,
+          room.heldStacks[player.id],
+        );
         delete room.heldStacks[player.id];
       }
     }
@@ -882,12 +885,13 @@ export class RoomManager {
         if (
           !account ||
           account.finalStack !== null ||
-          player.stack + request.amount > ledger.config.maxBuyIn
+          player.stack + request.amount > ledger.config.maxBuyIn ||
+          (request.kind === "rebuy" && player.stack !== 0)
         ) {
           consumed.add(request.id);
           continue;
         }
-        player.stack += request.amount;
+        game.creditBetweenHands(request.playerId, request.amount);
         account.boughtIn += request.amount;
         if (request.kind === "rebuy") account.rebuys++;
         consumed.add(request.id);

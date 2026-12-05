@@ -296,6 +296,12 @@ export function Table({
               seat={index}
               game={game}
               startingStack={room.startingStack}
+              displayStack={
+                room.ledger && player
+                  ? (room.ledger.rows.find((row) => row.id === player.id)
+                      ?.stack ?? 0)
+                  : undefined
+              }
               avatar={
                 room.roster.find((item) => item.id === player?.id)?.avatar ??
                 index

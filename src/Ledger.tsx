@@ -151,6 +151,8 @@ export function LedgerPhone({
     ? Math.max(0, ledger.config.maxBuyIn - own.stack)
     : ledger.config.maxBuyIn;
   const kind = own?.stack === 0 ? "rebuy" : "top-up";
+  const minAmount = kind === "rebuy" ? ledger.config.minBuyIn : 1;
+  const chosenAmount = Math.min(Math.max(amount, minAmount), remaining);
   const request = ledger.requests.find(
     (item) => item.playerId === room.playerId,
   );
@@ -180,29 +182,25 @@ export function LedgerPhone({
           ) : (
             <>
               <label htmlFor="ledger-amount">
-                {kind === "rebuy" ? "Rebuy" : "Top up"} ·{" "}
-                {fmt(Math.min(Math.max(amount, 1), remaining))} chips{" "}
-                {reference(
-                  Math.min(Math.max(amount, 1), remaining),
-                  ledger.config,
-                )}
+                {kind === "rebuy" ? "Rebuy" : "Top up"} · {fmt(chosenAmount)}{" "}
+                chips {reference(chosenAmount, ledger.config)}
               </label>
               <input
                 id="ledger-amount"
                 type="range"
-                min={1}
-                max={Math.max(1, remaining)}
-                value={Math.min(Math.max(amount, 1), Math.max(1, remaining))}
+                min={minAmount}
+                max={Math.max(minAmount, remaining)}
+                value={Math.max(minAmount, chosenAmount)}
                 onChange={(event) => setAmount(Number(event.target.value))}
-                disabled={remaining === 0}
+                disabled={remaining < minAmount}
               />
               <button
                 type="button"
-                disabled={remaining === 0}
+                disabled={remaining < minAmount}
                 onClick={() =>
                   emit("player:ledger:top-up", {
                     kind,
-                    amount: Math.min(amount, remaining),
+                    amount: chosenAmount,
                   })
                 }
               >
@@ -299,37 +297,43 @@ export function LedgerHostControls({
         Show reference money value
       </label>
       {ratioOn && (
-        <div className="ledger-settings-grid">
-          <label>
-            Chips
-            <input
-              type="number"
-              min={1}
-              value={chips}
-              disabled={locked}
-              onChange={(event) => setChips(Number(event.target.value))}
-            />
-          </label>
-          <label>
-            Value
-            <input
-              type="number"
-              min={0.01}
-              step={0.01}
-              value={amount}
-              disabled={locked}
-              onChange={(event) => setAmount(Number(event.target.value))}
-            />
-          </label>
-          <label>
-            Currency
-            <input
-              value={currency}
-              maxLength={12}
-              disabled={locked}
-              onChange={(event) => setCurrency(event.target.value)}
-            />
-          </label>
+        <div>
+          <div className="ledger-settings-grid">
+            <label>
+              Chips
+              <input
+                type="number"
+                min={1}
+                value={chips}
+                disabled={locked}
+                onChange={(event) => setChips(Number(event.target.value))}
+              />
+            </label>
+            <label>
+              Value
+              <input
+                type="number"
+                min={0.01}
+                step={0.01}
+                value={amount}
+                disabled={locked}
+                onChange={(event) => setAmount(Number(event.target.value))}
+              />
+            </label>
+            <label>
+              Currency
+              <input
+                value={currency}
+                maxLength={12}
+                disabled={locked}
+                onChange={(event) => setCurrency(event.target.value)}
+              />
+            </label>
+          </div>
+          <p>
+            {fmt(chips)} chips = {currency}
+            {amount}
+          </p>
         </div>
       )}
       <label>

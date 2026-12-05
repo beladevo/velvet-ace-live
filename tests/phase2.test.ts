@@ -143,6 +143,55 @@ test("standalone private table uses the same buy-in and ledger path", () => {
   assert.equal(ctx.room.game!.bigBlind, 10);
 });
 
+test("tracking cannot be enabled after an untracked hand through a saved-off setting", () => {
+  const ctx = setup();
+  assert.deepEqual(
+    ctx.rooms.configureLedger(ctx.tv.client, { ...settings, enabled: false }),
+    { ok: true },
+  );
+  const a = ctx.connect("Avi");
+  const b = ctx.connect("Dana");
+  assert.deepEqual(ctx.rooms.joinPoker(a.client), { ok: true });
+  assert.deepEqual(ctx.rooms.joinPoker(b.client), { ok: true });
+  assert.deepEqual(ctx.rooms.start(ctx.tv.client), { ok: true });
+  assert.ok("error" in ctx.rooms.configureLedger(ctx.tv.client, settings));
+  assert.equal(ctx.room.ledger?.config.enabled, false);
+});
+
+test("an all-in player who wins is not credited an approved rebuy", () => {
+  const ctx = setup();
+  configure(ctx);
+  const a = ctx.connect("Avi", 1000);
+  ctx.connect("Dana", 1000);
+  assert.deepEqual(ctx.rooms.start(ctx.tv.client), { ok: true });
+  const game = ctx.room.game!;
+  const player = game.players.find((seat) => seat.id === a.id)!;
+  game.pot += player.stack;
+  player.contributed += player.stack;
+  player.stack = 0;
+  conservation(ctx.room);
+  assert.deepEqual(ctx.rooms.requestLedgerChips(a.client, "rebuy", 500), {
+    ok: true,
+  });
+  assert.deepEqual(
+    ctx.rooms.approveLedger(
+      ctx.tv.client,
+      ctx.room.ledger!.requests[0].id,
+      true,
+    ),
+    { ok: true },
+  );
+  player.stack += game.pot;
+  game.pot = 0;
+  game.phase = "showdown";
+  conservation(ctx.room);
+  assert.deepEqual(ctx.rooms.start(ctx.tv.client), { ok: true });
+  assert.equal(ctx.room.ledger!.accounts[a.id].boughtIn, 1000);
+  assert.equal(ctx.room.ledger!.accounts[a.id].rebuys, 0);
+  assert.equal(ctx.room.ledger!.requests.length, 0);
+  conservation(ctx.room);
+});
+
 test("top-ups and rebuys credit only at next hand; over-max rejected; bust waits", () => {
   const ctx = setup();
   configure(ctx);
@@ -150,6 +199,11 @@ test("top-ups and rebuys credit only at next hand; over-max rejected; bust waits
   const b = ctx.connect("Dana", 1000);
   assert.deepEqual(ctx.rooms.start(ctx.tv.client), { ok: true });
   const before = ctx.room.game!.players.find((p) => p.id === a.id)!.stack;
+  assert.throws(() => ctx.room.game!.creditBetweenHands(a.id, 500));
+  assert.equal(
+    ctx.room.game!.players.find((p) => p.id === a.id)!.stack,
+    before,
+  );
   assert.ok("error" in ctx.rooms.requestLedgerChips(a.client, "top-up", 2100));
   assert.deepEqual(ctx.rooms.requestLedgerChips(a.client, "top-up", 500), {
     ok: true,

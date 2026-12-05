@@ -157,6 +157,31 @@ export class PokerGame {
     return paid;
   }
 
+  private requireBetweenHands(): void {
+    if (!["waiting", "showdown", "gameover"].includes(this.phase))
+      throw new Error("Stacks can change only between hands");
+  }
+
+  restoreStackBetweenHands(id: string, stack: number): void {
+    this.requireBetweenHands();
+    const player = this.players.find((seat) => seat.id === id);
+    if (!player || !Number.isSafeInteger(stack) || stack < 0)
+      throw new Error("Invalid stack restoration");
+    player.stack = stack;
+  }
+
+  creditBetweenHands(id: string, amount: number): void {
+    this.requireBetweenHands();
+    const player = this.players.find((seat) => seat.id === id);
+    if (!player || !Number.isSafeInteger(amount) || amount <= 0)
+      throw new Error("Invalid chip credit");
+    player.stack += amount;
+  }
+
+  finishStackBetweenHands(id: string): void {
+    this.restoreStackBetweenHands(id, 0);
+  }
+
   startHand(): boolean {
     if (this.phase !== "waiting" && this.phase !== "showdown") return false;
     if (this.players.filter((player) => player.stack > 0).length < 2) {
